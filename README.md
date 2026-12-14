@@ -1,0 +1,62 @@
+# NotepadFX
+
+A text editor for Windows, Linux and macOS. It does a few things, and those well: search and replace,
+comparing, highlighting, formatting JSON and XML, working on lines, and encodings. Also with files of a
+gigabyte. GPLv3.
+
+## What it does
+
+- **Search and replace:** plain, with `\n` and `\t`, or with regular expressions. While you type, all
+  matches are marked and counted, and for an expression its groups and the result of the replacement are
+  shown before anything is changed. `$1`, `${name}`, `\U…\E`, `\L…\E`, `\u`, `\l`. In the text, the
+  selection, all open texts or a folder. The selection stays the one you made, also while you go from match
+  to match. An expression that would run forever can be stopped.
+- **Compare:** two texts side by side, or a text with its saved state. Changed words are marked, and a
+  difference can be taken over to the other side.
+- **Lines:** sort (by letters, as in a dictionary, by number), remove duplicates or empty ones, trim,
+  duplicate, move, join. On the selected lines, or on all if nothing is selected. One line
+  alone cannot be sorted: then all are.
+- **JSON, XML and HTML:** format and minify, also just a selected part of a line. Numbers, the order of the
+  keys and the text between the tags stay as they are. If the text is faulty, the app goes to the place,
+  says what is wrong, and changes nothing.
+- **Encodings:** recognised when opening, "read again as" and "convert to" in the menu and in the status bar. If a
+  character does not exist in the chosen encoding, the app asks before writing. Line endings as well.
+- **Highlighting:** Java, JSON, XML, HTML, CSS, JavaScript, Python, SQL, shell, YAML, properties, INI,
+  Markdown.
+- **Nothing gets lost:** what is not saved is there again at the next start. Files are written beside the
+  old one first, which they then replace; rights, tags and the date of creation stay. If another program changes an open file, the app says so.
+
+Deliberately not there: several carets, column selection, macros, plugins.
+
+## Rules
+
+- No library but JavaFX, for the window. JavaFX's text area is still marked as unfinished
+  ("incubator") there, so its version is fixed.
+- No network: no updates, no telemetry.
+
+## Limits
+
+- The whole text is in memory: as much as the file has, plus 8 bytes a line.
+- Of a line, the first million characters are shown. Searching, changing and saving apply to all of it.
+- Undoing is limited by memory (an eighth of what the app may use), but the last five steps are always there.
+- For an expression that can match a line end, the first million matches are marked. All are counted,
+  listed (up to 10,000) and replaced.
+- In a comparison, the first 100,000 characters of a line are shown.
+- "Open with" from the file manager works on Linux. On macOS and Windows the app does not register for text
+  files yet: use File › Open, or drop files on the window.
+- An expression that can match a line end needs the text as one piece, which works up to about a
+  gigabyte. All others have no such limit.
+
+## Building
+
+Needs JDK 25.
+
+```
+./gradlew run         # starts the app
+./gradlew build       # with the tests, which need a screen but show no window
+./gradlew appImage    # a folder or .app that runs where it is
+./gradlew installer   # .dmg, .msi or .deb
+```
+
+To see how it does with a huge file: `./gradlew test --tests '*AppTrial' -Phuge=<text file>
+-Pjson=<JSON file> -Ptrial=<folder for pictures>`.

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=NotepadFX
+Comment=APPLICATION_DESCRIPTION
+Comment[de]=Texteditor
+Exec=APPLICATION_LAUNCHER %F
+Icon=APPLICATION_ICON
+Terminal=false
+Type=Application
+MimeType=text/plain;application/json;application/xml;
+Categories=DEPLOY_BUNDLE_CATEGORY
+StartupWMClass=de.schliweb.notepadfx.ui.App

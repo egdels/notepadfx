@@ -1,0 +1,65 @@
+plugins { id 'application' }
+
+group = 'de.schliweb'
+version = providers.gradleProperty('appVersion').get()
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xlint:all,-requires-automatic', '-Werror']
+}
+tasks.named('compileJava') { options.javaModuleVersion = project.version.toString() }
+
+// JavaFX is the only thing from outside the JDK in the app. The text area is still marked as
+// unfinished there ("incubator"), so its version stays fixed and is raised on purpose only.
+def javafx = '25.0.5'
+def modules = ['javafx-base', 'javafx-graphics', 'javafx-controls', 'jfx-incubator-input',
+               'jfx-incubator-richtext']
+def platforms = ['mac-aarch64', 'mac', 'win', 'linux', 'linux-aarch64']
+def arm = System.getProperty('os.arch') in ['aarch64', 'arm64']
+def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def host = os.contains('mac') ? (arm ? 'mac-aarch64' : 'mac')
+        : os.contains('win') ? 'win' : (arm ? 'linux-aarch64' : 'linux')
+
+configurations { allPlatforms }
+dependencies {
+    modules.each { module ->
+        implementation "org.openjfx:$module:$javafx:$host@jar"
+        platforms.each { allPlatforms "org.openjfx:$module:$javafx:$it@jar" }
+    }
+    testImplementation 'junit:junit:4.13.2'
+}
+
+application {
+    mainModule = 'de.schliweb.notepadfx'
+    mainClass = 'de.schliweb.notepadfx.ui.Main'
+    applicationDefaultJvmArgs = [
+        '--enable-native-access=javafx.graphics,de.schliweb.notepadfx',
+        // Huge files need memory, and after closing them the system should get it back.
+        '-XX:MaxRAMPercentage=70', '-XX:G1PeriodicGCInterval=60000',
+    ]
+}
+apply from: 'packaging/packaging.gradle'
+
+// For renewing the checksums in gradle/verification-metadata.xml for all systems at once:
+// ./gradlew --write-verification-metadata sha256 resolveAll build
+tasks.register('resolveAll') {
+    def files = configurations.allPlatforms
+    doLast { println "${files.files.size()} files" }
+}
+
+test {
+    include '**/*Test.class', '**/*Trial.class'
+    maxHeapSize = '6g'
+    testLogging { exceptionFormat = 'full'; showStandardStreams = true }
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    systemProperty 'user.language', 'de'
+    ['huge', 'json'].findAll { project.hasProperty(it) }.each {
+        systemProperty it, project.property(it)
+        outputs.upToDateWhen { false }
+    }
+    // -Ptrial=<folder>: the walk through the app's window leaves pictures there.
+    if (project.hasProperty('trial')) {
+        systemProperty 'trial', project.property('trial')
+        outputs.upToDateWhen { false }
+    }
+}
