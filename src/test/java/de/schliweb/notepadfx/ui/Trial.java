@@ -144,8 +144,11 @@ abstract class Trial {
     }
 
     void picture(String name) {
+        picture(name, draw());
+    }
+
+    static void picture(String name, WritableImage image) {
         String to = System.getProperty("trial");
-        WritableImage image = draw();
         if (to == null) {
             return;
         }

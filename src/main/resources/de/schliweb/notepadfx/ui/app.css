@@ -19,6 +19,10 @@
     -fx-base: #2B2D31;
 }
 .window .label { -fx-text-fill: -ink; }
+/* On the colour of what is chosen. Only there: an open menu's entries count as inside of its name. */
+.window .menu-item:focused > .label, .window .menu-item:focused > * > .label,
+.window .menu-bar .menu-button:focused > .label, .window .menu-bar .menu-button:hover > .label,
+.window .menu-bar .menu-button:showing > .label { -fx-text-fill: -paper; }
 
 .code-area { -fx-background-color: -paper; -fx-background-insets: 0; -fx-padding: 0; }
 .code-area .content { -fx-background-color: -paper; }

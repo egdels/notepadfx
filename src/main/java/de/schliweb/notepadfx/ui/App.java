@@ -45,6 +45,7 @@ public final class App extends Application {
             handOver(files);
             return;
         }
+        MacOpening.listen(); // before JavaFX starts, as the first files come at once
         launch(App.class, files);
     }
 
@@ -87,6 +88,12 @@ public final class App extends Application {
         }
         window = new MainWindow(stage, settings);
         window.restore();
+        MacOpening.to(
+                files -> {
+                    window.open(files);
+                    window.stage.setIconified(false);
+                    window.stage.toFront();
+                });
         window.open(getParameters().getRaw().stream().map(Path::of).toList());
         stage.show();
         Timeline watch = new Timeline(new KeyFrame(Duration.millis(700), e -> takeOver()));

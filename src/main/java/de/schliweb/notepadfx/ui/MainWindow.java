@@ -22,9 +22,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import javafx.animation.Animation;
@@ -116,6 +118,7 @@ final class MainWindow {
     private final PauseTransition wordLater = new PauseTransition(Duration.millis(250));
     private int newNumber = 1;
     private boolean quitting;
+    private boolean stopped;
     private boolean asking;
 
     MainWindow(Stage stage, Settings settings) {
@@ -316,6 +319,9 @@ final class MainWindow {
                         line(),
                         item("close", "Shortcut+W", this::closeCurrent),
                         item("reopen", "Shortcut+Shift+T", this::reopen));
+        if (FileTypes.HERE != null) {
+            file.getItems().addAll(line(), item("fileTypes", null, this::chooseFileTypes));
+        }
         file.getItems().addAll(line(), item("quit", MAC ? null : "Shortcut+Q", this::quit));
         file.setOnShowing(e -> fillRecent());
         fillRecent();
@@ -786,6 +792,44 @@ final class MainWindow {
         }
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
         return alert.showAndWait().orElse(ButtonType.CANCEL);
+    }
+
+    /** Which files a double click opens here. */
+    private void chooseFileTypes() {
+        if (!FileTypes.HERE.canSet()) { // Windows leaves that to the person
+            if (ask(Alert.AlertType.INFORMATION, text("fileTypes.windows"),
+                    choice("fileTypes.settings", ButtonBar.ButtonData.OK_DONE), ButtonType.CANCEL)
+                    .getButtonData() == ButtonBar.ButtonData.OK_DONE) {
+                work.run(null, (cancel, progress) -> FileTypes.HERE.showSettings(), done -> {});
+            }
+            return;
+        }
+        work.run(text("busy.fileTypes"), (cancel, progress) -> FileTypes.HERE.ours(),
+                ours -> {
+                    FileTypesDialog dialog = new FileTypesDialog(
+                            settings.is("fileTypes", false) ? ours : EnumSet.allOf(Language.class));
+                    if (stage.isShowing()) {
+                        dialog.initOwner(stage);
+                    }
+                    dialog.showAndWait().ifPresent(this::setFileTypes);
+                });
+    }
+
+    void setFileTypes(Set<Language> chosen) {
+        work.run(text("busy.fileTypes"),
+                (cancel, progress) -> FileTypes.HERE.set(chosen, settings.folder.resolve("filetypes.properties")),
+                left -> {
+                    settings.set("fileTypes", true);
+                    settings.save();
+                    if (left.isEmpty()) {
+                        say(text("fileTypes.done"));
+                    } else if (MAC && left.equals(List.of(Language.HTML.label))) {
+                        ask(Alert.AlertType.INFORMATION, text("fileTypes.left.html"), ButtonType.OK);
+                    } else {
+                        ask(Alert.AlertType.WARNING, text("fileTypes.left", String.join(", ", left)),
+                                ButtonType.OK);
+                    }
+                });
     }
 
     private static ButtonType choice(String key, ButtonBar.ButtonData kind) {
@@ -1444,6 +1488,9 @@ final class MainWindow {
     /** Writes down what is open and what is not saved, for the next run. */
     private void keep() {
         keepLater.stop();
+        if (stopped) { // the window loses the focus once more while it goes
+            return;
+        }
         if (keeper.isBusy() || loadedTabs().stream().anyMatch(t -> t.area().isComposing())) {
             keepLater.playFromStart();
             return;
@@ -2101,6 +2148,7 @@ final class MainWindow {
     }
 
     void stop() throws IOException {
+        stopped = true;
         keeper.finish(5);
     }
 }

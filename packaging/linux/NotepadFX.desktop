@@ -6,6 +6,6 @@ Exec=APPLICATION_LAUNCHER %F
 Icon=APPLICATION_ICON
 Terminal=false
 Type=Application
-MimeType=text/plain;application/json;application/xml;
+MimeType=text/plain;text/x-log;text/csv;text/css;text/x-scss;text/html;application/xhtml+xml;application/toml;text/x-java;text/x-kotlin;text/x-gradle;text/x-groovy;text/javascript;application/javascript;text/vnd.trolltech.linguist;application/x-tiled-tsx;application/json;application/schema+json;application/geo+json;text/markdown;text/x-python;text/x-python3;application/x-shellscript;application/sql;text/x-sql;application/xml;text/xml;application/xslt+xml;image/svg+xml;application/rss+xml;application/vnd.google-earth.kml+xml;application/gpx+xml;application/yaml;application/x-yaml;
 Categories=DEPLOY_BUNDLE_CATEGORY
 StartupWMClass=de.schliweb.notepadfx.ui.App

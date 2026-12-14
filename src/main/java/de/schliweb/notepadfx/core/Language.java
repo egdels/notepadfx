@@ -25,6 +25,9 @@ public enum Language {
     XML("XML", "<!--", "xml xsd xsl xslt svg fxml pom plist rss wsdl kml gpx iml"),
     YAML("YAML", "#", "yml yaml");
 
+    /** Files that a double click starts. The build reads this line and those above as well. */
+    private static final Set<String> STARTED = Set.of("command", "desktop");
+
     public final String label;
 
     /** What a comment starts with, or null. */
@@ -57,6 +60,14 @@ public enum Language {
             return HTML;
         }
         return start.startsWith("<?xml") ? XML : PLAIN;
+    }
+
+    /**
+     * The endings of files that a double click may open here. Not those that are started by it: they
+     * could no longer be.
+     */
+    public List<String> opened() {
+        return endings.stream().filter(one -> !STARTED.contains(one)).toList();
     }
 
     private static Set<String> words(String words) {

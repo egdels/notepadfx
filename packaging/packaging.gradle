@@ -120,11 +120,95 @@ def runtime = tasks.register('runtime') {
     }
 }
 
+// The files the app can open, from the app itself: [JSON: [json, jsonc, ...], ...]
+def languages = file('src/main/java/de/schliweb/notepadfx/core/Language.java')
+def fileTypes = {
+    def code = languages.getText('UTF-8')
+    def started = ((code =~ /STARTED = Set\.of\((.*)\)/)[0][1] =~ /"(\w+)"/).collect { it[1] }
+    def found = (code =~ /(?m)^    [A-Z]+\("([^"]+)", (?:null|"[^"]+"), "([a-z ]+)"\)[,;]/)
+            .collect().collectEntries { [it[1], it[2].split(' ').toList() - started] }
+    if (found.size() != (code =~ /(?m)^    [A-Z]+\("/).count) {
+        throw new GradleException("Cannot read the file types from $languages")
+    }
+    found
+}
+
+// What jpackage builds the package from, where its own files are not enough.
+def resources = tasks.register('resources') {
+    def execute = objects.newInstance(Executor)
+    def files = objects.newInstance(FileTool)
+    inputs.files(languages)
+    inputs.dir('packaging')
+    def out = work.map { it.dir('resources') }
+    outputs.dir(out)
+    doLast {
+        files.system.delete { it.delete(out) }
+        def folder = out.get().asFile
+        folder.mkdirs()
+        def types = fileTypes()
+        if (isMac) {
+            def entries = types.collect { name, endings -> """
+   <dict>
+    <key>CFBundleTypeName</key>
+    <string>$name</string>
+    <key>CFBundleTypeRole</key>
+    <string>Editor</string>
+    <key>LSHandlerRank</key>
+    <string>Default</string>
+    <key>CFBundleTypeExtensions</key>
+    <array>${endings.collect { "<string>$it</string>" }.join()}</array>
+   </dict>""" }.join()
+            new File(folder, 'Info.plist').setText(
+                    file('packaging/macos/Info.plist').getText('UTF-8')
+                            .replace('<!-- FILE_TYPES -->', entries), 'UTF-8')
+        } else if (isWindows) {
+            // jpackage's own description of the installer, with the entries that make Windows offer
+            // the app for these files. jpackage's --file-associations would take them away from other
+            // programs instead and delete their entries when the app is removed.
+            execute.run(["${jdk.get()}/bin/jimage$exe".toString(), 'extract', '--dir', temporaryDir.toString(),
+                         '--include', 'regex:/jdk.jpackage/.*/main.wxs', "${jdk.get()}/lib/modules".toString()])
+            def wxs = new File(temporaryDir, 'jdk.jpackage/jdk/jpackage/internal/resources/main.wxs')
+                    .getText('UTF-8')
+            def values = types.collect { name, endings ->
+                def id = "NotepadFX.${name.replace(' ', '')}"
+                """
+        <RegistryValue Root="HKCU" Key="Software\\Classes\\$id" Type="string" Value="$name"/>
+        <RegistryValue Root="HKCU" Key="Software\\Classes\\$id\\DefaultIcon" Type="string" Value="[INSTALLDIR]NotepadFX.exe,0"/>
+        <RegistryValue Root="HKCU" Key="Software\\Classes\\$id\\shell\\open\\command" Type="string" Value="&quot;[INSTALLDIR]NotepadFX.exe&quot; &quot;%1&quot;"/>""" +
+                endings.collect { """
+        <RegistryValue Root="HKCU" Key="Software\\Classes\\.$it\\OpenWithProgids" Name="$id" Type="string" Value=""/>
+        <RegistryValue Root="HKCU" Key="Software\\Schliweb\\NotepadFX\\Capabilities\\FileAssociations" Name=".$it" Type="string" Value="$id"/>""" }.join()
+            }.join()
+            def component = """
+    <ComponentGroup Id="OwnFileTypes">
+      <Component Id="OwnFileTypes" Directory="INSTALLDIR" Guid="B8C1B0B7-7C0E-4C0B-9E0B-5B8D7B1C6F52">
+        <RegistryValue Root="HKCU" Key="Software\\Schliweb\\NotepadFX\\Capabilities" Name="ApplicationName" Type="string" Value="NotepadFX" KeyPath="yes"/>
+        <RegistryValue Root="HKCU" Key="Software\\Schliweb\\NotepadFX\\Capabilities" Name="ApplicationDescription" Type="string" Value="Text editor"/>
+        <RegistryValue Root="HKCU" Key="Software\\RegisteredApplications" Name="NotepadFX" Type="string" Value="Software\\Schliweb\\NotepadFX\\Capabilities"/>$values
+      </Component>
+    </ComponentGroup>
+  </Product>"""
+            def group = '<ComponentGroupRef Id="FileAssociations"/>'
+            if (!wxs.contains(group) || !wxs.contains('</Product>')) {
+                throw new GradleException("jpackage's main.wxs has changed")
+            }
+            new File(folder, 'main.wxs').setText(
+                    wxs.replace(group, group + '<ComponentGroupRef Id="OwnFileTypes"/>')
+                            .replace('</Product>', component.stripLeading()), 'UTF-8')
+        } else {
+            files.system.copy {
+                it.from('packaging/linux')
+                it.into(folder)
+            }
+        }
+    }
+}
+
 def register = { String name, String type, String folder ->
     tasks.register(name) {
         def execute = objects.newInstance(Executor)
         def files = objects.newInstance(FileTool)
-        inputs.files(runtime)
+        inputs.files(runtime, resources)
         inputs.dir('packaging')
         def out = layout.buildDirectory.dir(folder)
         outputs.dir(out)
@@ -134,7 +218,9 @@ def register = { String name, String type, String folder ->
             '--name', 'NotepadFX',
             '--app-version', project.version.toString(),
             '--vendor', 'Schliweb',
-            '--description', 'Text editor',
+            // Windows shows this as the app's name.
+            '--description', isWindows ? 'NotepadFX' : 'Text editor',
+            '--resource-dir', work.get().dir('resources').toString(),
             '--module', 'de.schliweb.notepadfx/de.schliweb.notepadfx.ui.Main',
             '--icon', file(isMac ? 'packaging/icon.icns'
                     : isWindows ? 'packaging/icon.ico' : 'packaging/icon.png').toString(),
@@ -148,8 +234,6 @@ def register = { String name, String type, String folder ->
                         '--win-menu', '--win-menu-group', 'Schliweb',
                         '--win-per-user-install']
         } else if (type == 'deb') {
-            // With the window's class, so that the dock shows the icon.
-            options += ['--resource-dir', file('packaging/linux').toString()]
             options += ['--license-file', rootProject.file('LICENSE').toString()]
             options += ['--linux-package-name', 'notepadfx', '--linux-shortcut',
                         '--linux-app-category', 'editors',

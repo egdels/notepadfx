@@ -42,8 +42,10 @@ Deliberately not there: several carets, column selection, macros, plugins.
 - For an expression that can match a line end, the first million matches are marked. All are counted,
   listed (up to 10,000) and replaced.
 - In a comparison, the first 100,000 characters of a line are shown.
-- "Open with" from the file manager works on Linux. On macOS and Windows the app does not register for text
-  files yet: use File › Open, or drop files on the window.
+- Which app opens a file on a double click is chosen under File › Default App for Files. Two systems keep
+  part of it to themselves: macOS for web pages (.html; there with ⌘I in the Finder), and Windows for
+  everything (the app opens the page in the settings).
+- `.command` and `.desktop` files are never claimed: a double click has to go on starting them.
 - An expression that can match a line end needs the text as one piece, which works up to about a
   gigabyte. All others have no such limit.
 
