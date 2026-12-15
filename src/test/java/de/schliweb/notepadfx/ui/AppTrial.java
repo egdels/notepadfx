@@ -69,9 +69,8 @@ public class AppTrial extends Trial {
         set("name=Anna\nname=Bert\nalter=7\nName=Carla\n");
         find(Mode.REGEX, "name=(\\w+)", "\\U$1");
         until("counted", () -> window.stage.getScene().getRoot().lookupAll(".label").stream()
-                .anyMatch(l -> "3 Treffer".equals(((Label) l).getText())));
+                .anyMatch(l -> "1 von 3".equals(((Label) l).getText())));
         picture("01-suchen");
-        click("find.next");
         assertEquals(new Hit(0, 0, 0, 9), get(() -> area().selected()));
         click("find.replaceOne");
         assertEquals("ANNA\nname=Bert\nalter=7\nName=Carla\n", text());

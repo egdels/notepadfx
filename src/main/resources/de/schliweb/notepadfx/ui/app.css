@@ -41,6 +41,8 @@
 .code-area .c-heading { -fx-fill: -heading; -fx-font-weight: bold; }
 /* See-through, so that the match selected can be told from the others. */
 .mark-found { -fx-fill: -found; -fx-opacity: 0.55; -fx-stroke: transparent; }
+/* The match that is selected: in full colour and framed, also when all lines are matches. */
+.mark-current { -fx-fill: -found; -fx-stroke: -ink; -fx-stroke-width: 1; }
 .mark-scope { -fx-fill: -scope; -fx-stroke: transparent; }
 .mark-word { -fx-fill: -word; -fx-stroke: transparent; }
 .mark-changed { -fx-fill: -changed; -fx-stroke: transparent; }

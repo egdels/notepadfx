@@ -77,6 +77,9 @@ final class FindPanel extends VBox {
     /** The match selected last, which is no selection of the person's. */
     private Hit own;
 
+    /** What is searched for has changed: the first match from the caret on is to be selected. */
+    private boolean jump;
+
     /** So many matches are marked if they may go over line ends and so are not found while painting. */
     private static final int MOST_MARKS = 1_000_000;
 
@@ -152,10 +155,10 @@ final class FindPanel extends VBox {
         select(scopes, Scope.TEXT);
 
         wait.setOnFinished(e -> refresh());
-        find.textProperty().addListener((o, was, now) -> later());
+        find.textProperty().addListener((o, was, now) -> jumpLater());
         replace.textProperty().addListener((o, was, now) -> later());
         for (CheckBox box : List.of(matchCase, wholeWord, dotAll)) {
-            box.selectedProperty().addListener((o, was, now) -> later());
+            box.selectedProperty().addListener((o, was, now) -> jumpLater());
         }
         modes.selectedToggleProperty().addListener((o, was, now) -> keepOne(modes, was, now));
         scopes.selectedToggleProperty().addListener((o, was, now) -> keepOne(scopes, was, now));
@@ -296,8 +299,10 @@ final class FindPanel extends VBox {
         }
         if (group == scopes) {
             takeSelection();
+            later();
+        } else {
+            jumpLater();
         }
-        later();
     }
 
     /** Remembers what is selected, if that is where to search: the selection itself moves on. */
@@ -323,6 +328,9 @@ final class FindPanel extends VBox {
 
     /** Something was selected in the text. Several lines are the new place to search in. */
     void selected(EditorTab tab) {
+        if (!java.util.Objects.equals(tab.area().selected(), tab.document().painter.current())) {
+            tab.document().painter.current(null); // the search frames it anew if it is a match
+        }
         if (isVisible() && scope() == Scope.SELECTION) {
             Hit selected = tab.area().selected();
             if (selected.endLine() > selected.line() && !selected.equals(own)
@@ -446,7 +454,7 @@ final class FindPanel extends VBox {
         TextField first = replacing && !find.getText().isEmpty() ? replace : find;
         first.requestFocus();
         first.selectAll();
-        later();
+        jumpLater();
     }
 
     /** Puts the selected text into the field, written so that it is what is found. */
@@ -486,8 +494,15 @@ final class FindPanel extends VBox {
         EditorTab tab = window.current();
         if (tab != null && tab.area() != null) {
             tab.document().painter.mark(null, List.of());
+            tab.document().painter.current(null);
             tab.area().requestFocus();
         }
+    }
+
+    /** Searches anew in a moment and selects the first match from the caret on. */
+    private void jumpLater() {
+        jump = true;
+        later();
     }
 
     /** Counts and marks anew in a moment: what is searched for or the text has changed. */
@@ -557,7 +572,8 @@ final class FindPanel extends VBox {
     }
 
     private record Looked(
-            long count, long number, List<Hit> hits, Search.Preview preview, boolean here) {}
+            long count, long number, List<Hit> hits, Search.Preview preview, boolean here,
+            Hit next) {}
 
     private void refresh() {
         EditorTab tab = window.current();
@@ -570,12 +586,15 @@ final class FindPanel extends VBox {
         }
         Document document = tab.document();
         Query.Ready query = ready();
+        boolean jumping = jump && scope() == Scope.TEXT;
+        jump = false;
         stopCounting.setVisible(false);
         slow.stop();
         if (query == null) {
             quiet.cancel();
             count.setText("");
             document.painter.mark(null, List.of());
+            document.painter.current(null);
             return;
         }
         if (!query.spans()) {
@@ -605,14 +624,15 @@ final class FindPanel extends VBox {
                         number = search.before(selected, range) + 1;
                     }
                     boolean here = preview != null;
+                    Hit next = null;
                     if (!here && found.count() > 0) {
-                        Hit next = search.next(range, selected.line(), selected.column(), false);
+                        next = search.next(range, selected.line(), selected.column(), false);
                         next = next == null
                                 ? search.next(range, range.line(), range.column(), false)
                                 : next;
                         preview = next == null ? null : search.preview(next, range);
                     }
-                    return new Looked(found.count(), number, found.hits(), preview, here);
+                    return new Looked(found.count(), number, found.hits(), preview, here, next);
                 },
                 looked -> {
                     slow.stop();
@@ -624,6 +644,14 @@ final class FindPanel extends VBox {
                     if (query.spans()) {
                         document.painter.mark(null, looked.hits);
                     }
+                    boolean still = tab == window.current() && selected.equals(tab.area().selected());
+                    if (jumping && still && looked.next != null) {
+                        // While typing, as in other editors: which match this is shows at once.
+                        select(tab, looked.next);
+                        refresh();
+                        return;
+                    }
+                    document.painter.current(looked.here && still ? selected : null);
                     // With several texts the number of one of them would only mislead.
                     count.setText(
                             isWide() ? "" : looked.count == 0

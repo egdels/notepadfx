@@ -61,6 +61,10 @@ final class Painter implements SyntaxDecorator {
     private Pattern mark;
 
     private List<Hit> marks = List.of();
+
+    /** The match that is selected, framed so that it stands out among all the others. */
+    private Hit current;
+
     private Pattern word;
 
     /** An expression that takes too long to be looked for while painting. */
@@ -89,6 +93,19 @@ final class Painter implements SyntaxDecorator {
             slow = null;
             repaint();
         }
+    }
+
+    /** Frames {@code hit} as the match that is selected; null for none. */
+    void current(Hit hit) {
+        Hit now = hit == null || hit.isEmpty() ? null : hit;
+        if (!java.util.Objects.equals(current, now)) {
+            current = now;
+            repaint();
+        }
+    }
+
+    Hit current() {
+        return current;
     }
 
     /** Marks where else the selected word is. */
@@ -192,6 +209,7 @@ final class Painter implements SyntaxDecorator {
         if (!marks.isEmpty() && moved != 0) {
             marks = List.of(); // the search finds them anew
         }
+        current = null; // it may be no match any more
         if (lexer == null || first + 1 >= known) {
             known = Math.max(1, Math.min(known, first + 1));
             return;
@@ -285,6 +303,14 @@ final class Painter implements SyntaxDecorator {
                 if (from < to) {
                     out.addHighlight(from, to - from, "mark-found");
                 }
+            }
+        }
+        if (current != null && index >= current.line() && index <= current.endLine()) {
+            int from = index == current.line() ? Math.min(current.column(), line.length()) : 0;
+            int to = index == current.endLine()
+                    ? Math.min(current.endColumn(), line.length()) : line.length();
+            if (from < to) {
+                out.addHighlight(from, to - from, "mark-current");
             }
         }
         if (rest != null) {

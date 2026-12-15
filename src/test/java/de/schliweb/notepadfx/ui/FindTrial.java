@@ -258,7 +258,7 @@ public class FindTrial extends Trial {
     public void marksOverLineEnds() {
         set("a b\n".repeat(30_000));
         find(Mode.REGEX, "a\\sb", "");
-        counted(Texts.count("find.count", 30_000));
+        counted(Texts.text("find.number", Texts.number(1), Texts.number(30_000)));
         var marks = (List<?>) field(document().painter, "marks");
         assertEquals(30_000, marks.size());
     }
@@ -267,10 +267,10 @@ public class FindTrial extends Trial {
     public void emptyMatchesAreReachedAndCounted() {
         set("xab");
         find(Mode.REGEX, "x*", "");
-        counted(Texts.count("find.count", 4));
-        for (int i = 1; i <= 4; i++) {
+        counted(Texts.text("find.number", 1, 4)); // the first is selected right away
+        for (int i = 2; i <= 5; i++) {
             click("find.next");
-            counted(Texts.text("find.number", i, 4));
+            counted(Texts.text("find.number", (i - 1) % 4 + 1, 4));
         }
     }
 
@@ -371,5 +371,31 @@ public class FindTrial extends Trial {
         run(() -> {});
         assertEquals(area(), get(() -> window.stage.getScene().getFocusOwner()));
         assertNotNull(text());
+    }
+
+    @Test
+    public void typingSelectsTheFirstMatchFromTheCaretOn() {
+        set("eins\nzwei\ndrei\nvier");
+        select(1, 2, 1, 2);
+        find(Mode.REGEX, "^(.*)$", "");
+        counted(Texts.text("find.number", 3, 4)); // the match after the caret, not the line it is in
+        assertEquals(new Hit(2, 0, 2, 4), get(() -> area().selected()));
+        assertEquals(new Hit(2, 0, 2, 4), get(() -> document().painter.current()));
+        // Typing on keeps the match where it is, if it still is one.
+        run(() -> window.find().find.setText("^(d.*)$"));
+        counted(Texts.text("find.number", 1, 1));
+        assertEquals(new Hit(2, 0, 2, 4), get(() -> area().selected()));
+        // Moving away leaves no frame behind.
+        select(0, 1, 0, 1);
+        assertNull(get(() -> document().painter.current()));
+    }
+
+    @Test
+    public void searchingInTheSelectionKeepsIt() {
+        set(FIVE);
+        select(1, 0, 2, 3);
+        open(FindPanel.Scope.TEXT, "foo", "");
+        counted("2 Treffer");
+        assertEquals(new Hit(1, 0, 2, 3), get(() -> area().selected()));
     }
 }
