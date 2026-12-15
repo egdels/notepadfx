@@ -202,11 +202,13 @@ public enum Language {
             }
             case "YAML" -> {
                 // A name is at the start of a line, or within { } after a comma, and not endlessly long.
+                // What comes before it is part of the match, not of the name: looking back from every
+                // place of a long line would take a microsecond for each character.
                 return rules(
                         "(?<COMMENT>(?:^|(?<=\\s))#.*)|(?<META>^(?:---|\\.\\.\\.).*|[&*][\\w-]+|!!?\\w+)"
-                                + "|(?<NAME>(?:(?<=^|[{,]|^[ ?-]{0,80}\\s|[{,]\\s{0,20}))"
-                                + "(?:\"[^\"]{0,300}+\"|'[^']{0,300}+'|[^\\s#\"':{}\\[\\],&*!-][^#:]{0,300}?)"
-                                + "(?=\\s{0,20}:(?:\\s|$)))"
+                                + "|(?:^(?:[ ?-]{0,80}\\s)?|[{,]\\s{0,20}+)"
+                                + "(?<NAME>\"[^\"]{0,300}+\"|'[^']{0,300}+'|[^\\s#\"':{}\\[\\],&*!-][^#:]{0,300}?)"
+                                + "(?=\\s{0,20}:(?:\\s|$))"
                                 + "|(?<STRING>\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"|'[^']*+(?:''[^']*+)*+')"
                                 + "|(?<KEYWORD>(?<=[\\s:,\\[])(?:true|false|null|yes|no|on|off|~)(?=\\s{0,20}(?:[,\\]}#]|$)))"
                                 + "|(?<NUMBER>(?<=[\\s:,\\[])-?\\d[\\d._]*+(?=\\s{0,20}(?:[,\\]}#]|$)))");
@@ -246,7 +248,10 @@ public enum Language {
         return code;
     }
 
-    /** A lexer for lines that stand for themselves: the groups are named like the kinds. */
+    /**
+     * A lexer for lines that stand for themselves: the groups are named like the kinds, and what they
+     * take is marked.
+     */
     private static Lexer rules(String regex) {
         Pattern pattern = Pattern.compile(regex);
         List<Kind> kinds =
@@ -257,8 +262,9 @@ public enum Language {
             Matcher match = pattern.matcher(line);
             while (match.find()) {
                 for (Kind kind : kinds) {
-                    if (match.start(kind.name()) >= 0 && match.end() > match.start()) {
-                        sink.part(match.start(), match.end(), kind);
+                    int start = match.start(kind.name());
+                    if (start >= 0 && match.end(kind.name()) > start) {
+                        sink.part(start, match.end(kind.name()), kind);
                         break;
                     }
                 }
