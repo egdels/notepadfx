@@ -7,7 +7,7 @@ gigabyte. GPLv3.
 ## What it does
 
 - **Search and replace:** plain, with `\n` and `\t`, or with regular expressions. While you type, all
-  matches are marked and counted, and for an expression its groups and the result of the replacement are
+  matches are marked and counted, the first one from the caret on is selected and framed, and for an expression its groups and the result of the replacement are
   shown before anything is changed. `$1`, `${name}`, `\U…\E`, `\L…\E`, `\u`, `\l`. In the text, the
   selection, all open texts or a folder. The selection stays the one you made, also while you go from match
   to match. An expression that would run forever can be stopped.
