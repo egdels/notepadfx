@@ -38,6 +38,8 @@ application {
         '-XX:MaxRAMPercentage=70', '-XX:G1PeriodicGCInterval=60000',
     ]
 }
+// For the packages that bring JavaFX for every system, to start with a Java of one's own.
+ext.javafx = [version: javafx, modules: modules, platforms: platforms]
 apply from: 'packaging/packaging.gradle'
 
 // For renewing the checksums in gradle/verification-metadata.xml for all systems at once:

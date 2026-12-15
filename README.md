@@ -55,6 +55,24 @@ Deliberately not there: several carets, column selection, macros, plugins.
 - An expression that can match a line end needs the text as one piece, which works up to about a
   gigabyte. All others have no such limit.
 
+## Packages
+
+Each brings its own Java, except the last kind.
+
+| System | To install | To unpack, nothing to install |
+|---|---|---|
+| Windows | `NotepadFX-…-windows-x86_64.msi` | `NotepadFX-…-windows-x86_64.zip`: start `NotepadFX.exe`, or `NotepadFX.bat` where .exe files of unknown origin may not be started |
+| macOS | `NotepadFX-…-macos-arm64.dmg` (Apple silicon), `…-macos-x86_64.dmg` (Intel) | – |
+| Linux | `notepadfx_…_amd64.deb`, `…_arm64.deb` | `NotepadFX-…-linux-x86_64.tar.gz`, `…-linux-arm64.tar.gz`: start `NotepadFX/bin/NotepadFX` |
+
+For a Java 25 or newer of one's own there is `NotepadFX-…-jar-<system>.zip`: the app's .jar and JavaFX for
+that system, started by `NotepadFX.bat` or `notepadfx.sh`. They take the Java in `JAVA_HOME`, else the one
+on the `PATH`.
+
+The unpacked Windows app enters itself for the files when it is chosen under File › Default App for Files,
+for this person only, with the same entries as the installer. Deleting its folder leaves these entries;
+apps started by a .bat or .sh cannot be chosen there at all.
+
 ## Building
 
 Needs JDK 25.
@@ -64,7 +82,12 @@ Needs JDK 25.
 ./gradlew build       # with the tests, which need a screen but show no window
 ./gradlew appImage    # a folder or .app that runs where it is
 ./gradlew installer   # .dmg, .msi or .deb
+./gradlew portable    # Windows .zip, Linux .tar.gz
+./gradlew jars        # the .jar packages for every system, from any system
 ```
+
+GitHub Actions builds and tests on Windows, Linux and macOS (each on both processors where there are
+two) with every push and makes all packages. A tag such as `v1.0.0` makes a release of them.
 
 To see how it does with a huge file: `./gradlew test --tests '*AppTrial' -Phuge=<text file>
 -Pjson=<JSON file> -Ptrial=<folder for pictures>`.

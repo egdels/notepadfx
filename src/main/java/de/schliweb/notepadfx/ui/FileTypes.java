@@ -25,7 +25,7 @@ abstract class FileTypes {
         try {
             FileTypes found =
                     os.contains("mac") ? new MacFileTypes()
-                            : os.contains("win") ? new WindowsFileTypes() : new LinuxFileTypes(app);
+                            : os.contains("win") ? new WindowsFileTypes(app) : new LinuxFileTypes(app);
             return found.isKnown() ? found : null;
         } catch (RuntimeException | LinkageError e) {
             System.err.println("Cannot look at file types: " + e);

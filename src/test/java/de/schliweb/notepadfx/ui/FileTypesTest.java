@@ -107,4 +107,21 @@ public class FileTypesTest extends Trial {
             assertEquals(Set.of(), dialog.chosen());
         });
     }
+
+    @Test
+    public void anUnpackedWindowsCopyNamesItselfAsTheInstallerWould() {
+        String all = new WindowsFileTypes("C:\\Users\\Jürgen\\NotepadFX\\NotepadFX.exe").entries();
+        assertTrue(all.startsWith("Windows Registry Editor Version 5.00\r\n"));
+        String command = "@=\"\\\"C:\\\\Users\\\\Jürgen\\\\NotepadFX\\\\NotepadFX.exe\\\" \\\"%1\\\"\"";
+        assertTrue(all, all.contains(
+                "[HKEY_CURRENT_USER\\Software\\Classes\\NotepadFX.Text\\shell\\open\\command]\r\n"
+                        + command + "\r\n"));
+        assertTrue(all.contains(
+                "[HKEY_CURRENT_USER\\Software\\Classes\\.json\\OpenWithProgids]\r\n\"NotepadFX.JSON\"=\"\"\r\n"));
+        assertTrue(all.contains("\".yaml\"=\"NotepadFX.YAML\"\r\n"));
+        assertTrue(all.contains("[HKEY_CURRENT_USER\\Software\\RegisteredApplications]\r\n"
+                + "\"NotepadFX\"=\"Software\\\\Schliweb\\\\NotepadFX\\\\Capabilities\"\r\n"));
+        assertFalse("started, not opened", all.contains(".desktop"));
+        assertFalse(all.contains(".command\\"));
+    }
 }
