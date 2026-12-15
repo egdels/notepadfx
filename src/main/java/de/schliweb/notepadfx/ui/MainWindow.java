@@ -12,12 +12,16 @@ import de.schliweb.notepadfx.core.LineOps;
 import de.schliweb.notepadfx.core.Query;
 import de.schliweb.notepadfx.core.Search.Hit;
 import de.schliweb.notepadfx.core.Snapshot;
+import de.schliweb.notepadfx.core.Tail;
 import de.schliweb.notepadfx.core.TextFile;
 import de.schliweb.notepadfx.core.Xml;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.channels.FileChannel;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -41,6 +45,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
@@ -115,6 +120,10 @@ final class MainWindow {
     private final Deque<Session.Entry> closed = new ArrayDeque<>();
     private final PauseTransition keepLater = new PauseTransition(Duration.seconds(3));
     private final PauseTransition lookAgain = new PauseTransition(Duration.seconds(1));
+    private final PauseTransition watchAgain = new PauseTransition(Duration.millis(500));
+    private final Work watcher = new Work("watch", this::notWatched);
+    private final ToggleButton watchButton = new ToggleButton();
+    private final CheckMenuItem watchItem = new CheckMenuItem(text("menu.watch"));
     private final PauseTransition wordLater = new PauseTransition(Duration.millis(250));
     private int newNumber = 1;
     private boolean quitting;
@@ -443,12 +452,15 @@ final class MainWindow {
                     });
             looks.getItems().add(item);
         }
+        watchItem.setOnAction(e -> toggleWatch());
         Menu view =
                 menu(
                         "view",
                         wrap,
                         tabWidth,
                         looks,
+                        line(),
+                        watchItem,
                         line(),
                         item("larger", "Shortcut+Plus", () -> zoom(1)),
                         item("smaller", "Shortcut+Minus", () -> zoom(-1)),
@@ -511,6 +523,7 @@ final class MainWindow {
             busy.setManaged(work.isBusy());
         });
         lookAgain.setOnFinished(e -> lookForChanges());
+        watchAgain.setOnFinished(e -> lookAtWatched());
         work.labelProperty()
                 .addListener(
                         (o, was, now) -> {
@@ -533,7 +546,15 @@ final class MainWindow {
         languages.setTooltip(new javafx.scene.control.Tooltip(text("status.language")));
         encodings.setTooltip(new javafx.scene.control.Tooltip(text("status.encoding")));
         eols.setTooltip(new javafx.scene.control.Tooltip(text("status.eol")));
-        HBox bar = new HBox(10, failure, message, busy, space, place, languages, encodings, eols);
+        Region eye = new Region();
+        eye.getStyleClass().add("watching");
+        watchButton.setGraphic(eye);
+        watchButton.setTooltip(new javafx.scene.control.Tooltip(text("menu.watch")));
+        watchButton.setAccessibleText(text("menu.watch"));
+        watchButton.setFocusTraversable(false);
+        watchButton.setOnAction(e -> toggleWatch());
+        watchButton.managedProperty().bind(watchButton.visibleProperty());
+        HBox bar = new HBox(10, failure, message, busy, space, watchButton, place, languages, encodings, eols);
         bar.getStyleClass().add("status");
         HBox.setHgrow(message, Priority.SOMETIMES);
         message.setMinWidth(0);
@@ -836,6 +857,199 @@ final class MainWindow {
         return new ButtonType(text(key), kind);
     }
 
+    // ---- Watching a file, as tail -f does
+
+    private void toggleWatch() {
+        ifCurrent(tab -> watch(tab, tab.watching == null));
+        refresh();
+    }
+
+    private void showWatch(EditorTab tab) {
+        boolean can = tab != null && tab.document().file != null;
+        boolean on = tab != null && tab.watching != null;
+        watchItem.setDisable(!can);
+        watchItem.setSelected(on);
+        watchButton.setVisible(can);
+        watchButton.setSelected(on);
+    }
+
+    /**
+     * Shows what is added to the file as it comes, as long as {@code on}. Meanwhile the text cannot
+     * be changed: it is the file's.
+     */
+    void watch(EditorTab tab, boolean on) {
+        Document document = tab.document();
+        if (!on) {
+            if (tab.watching != null) {
+                tab.watching = null;
+                if (!document.busy) {
+                    tab.area().setEditable(true);
+                }
+                tab.refreshTitle();
+                say(text("watch.off", document.title()));
+            }
+            return;
+        }
+        if (tab.watching != null) {
+            return;
+        }
+        if (document.file == null) {
+            say(text("watch.noFile"));
+            return;
+        }
+        if (!document.isSaved()) {
+            say(text("watch.unsaved"), true);
+            return;
+        }
+        if (!tab.area().isEditable()) {
+            say(text("busy"));
+            return;
+        }
+        EditorTab.Watching watching = new EditorTab.Watching();
+        watching.size = document.stamp.size();
+        tab.watching = watching;
+        tab.area().setEditable(false);
+        tab.refreshTitle();
+        tab.area().select(Document.at(document.size() - 1, 0));
+        say(text("watch.on", document.title()));
+        lookAtWatched();
+    }
+
+    /** What a look at a watched file found. */
+    private sealed interface Watched {
+        record Same() implements Watched {}
+
+        record Gone() implements Watched {}
+
+        record Grew(Tail.Grown grown, long size, Object key, Disk.Stamp stamp) implements Watched {}
+
+        /** It was emptied or another file took its place: read anew. */
+        record Anew(TextFile text, long next, long size, Object key, Disk.Stamp stamp)
+                implements Watched {}
+    }
+
+    private void lookAtWatched() {
+        watchAgain.stop();
+        boolean any = false;
+        for (EditorTab tab : loadedTabs()) {
+            EditorTab.Watching watching = tab.watching;
+            if (watching == null) {
+                continue;
+            }
+            any = true;
+            if (watching.reading) {
+                continue;
+            }
+            watching.reading = true;
+            Document document = tab.document();
+            Path file = document.file;
+            Encoding encoding = document.encoding;
+            long next = watching.next;
+            long known = watching.size;
+            Object key = watching.key;
+            Disk.Stamp stamp = document.stamp;
+            watcher.run(
+                    null,
+                    (cancel, progress) -> look(file, encoding, next, known, key, stamp, cancel),
+                    seen -> took(tab, watching, seen),
+                    () -> watching.reading = false);
+        }
+        if (any) {
+            watchAgain.playFromStart();
+        }
+    }
+
+    /** In the background. */
+    private static Watched look(
+            Path file, Encoding encoding, long next, long known, Object key, Disk.Stamp stamp,
+            Cancel cancel)
+            throws IOException {
+        Disk.Stamp now = Disk.Stamp.of(file);
+        if (now == Disk.Stamp.NONE) {
+            return new Watched.Gone();
+        }
+        Object nowKey = fileKey(file);
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            long size = channel.size(); // what the system says about the file may lag behind
+            boolean first = next < 0;
+            boolean anew =
+                    first
+                            // the text was read up to a carriage return at its end, which waits now
+                            ? !now.equals(stamp) || Tail.usable(channel, known, encoding) != known
+                            : size < known || key != null && !key.equals(nowKey);
+            if (anew) {
+                TextFile text = Tail.whole(channel, size, null, cancel, at -> {});
+                return new Watched.Anew(
+                        text, Tail.lastLine(channel, size, text.encoding()), size, nowKey, now);
+            }
+            if (!first && size == known) {
+                return new Watched.Same();
+            }
+            long from = first ? Tail.lastLine(channel, known, encoding) : next;
+            return new Watched.Grew(Tail.read(channel, from, size, encoding, cancel), size, nowKey, now);
+        }
+    }
+
+    private static Object fileKey(Path file) {
+        try {
+            return Files.readAttributes(file, BasicFileAttributes.class).fileKey();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private void took(EditorTab tab, EditorTab.Watching watching, Watched seen) {
+        if (tab.watching != watching || !tabs.getTabs().contains(tab)) {
+            return;
+        }
+        Document document = tab.document();
+        if (seen instanceof Watched.Gone) {
+            if (!watching.gone) {
+                watching.gone = true;
+                say(text("watch.gone", document.title()));
+            }
+            return;
+        }
+        if (seen instanceof Watched.Same) {
+            return;
+        }
+        Hit at = tab.area().selected();
+        boolean follow = at.isEmpty() && at.line() == document.size() - 1;
+        if (seen instanceof Watched.Grew grew) {
+            document.grow(grew.grown());
+            watching.next = grew.grown().next();
+            watching.size = grew.size();
+            watching.key = grew.key();
+            document.stamp = grew.stamp();
+        } else if (seen instanceof Watched.Anew anew) {
+            document.reset(anew.text());
+            watching.next = anew.next();
+            watching.size = anew.size();
+            watching.key = anew.key();
+            document.stamp = anew.stamp();
+            say(text("watch.anew", document.title()));
+        }
+        if (watching.gone) {
+            watching.gone = false;
+            say(text("watch.on", document.title()));
+        }
+        document.seen = null;
+        if (follow) {
+            tab.area().select(Document.at(document.size() - 1, 0));
+        }
+        if (tab == current()) {
+            refresh();
+        }
+    }
+
+    /** A look that went wrong is said, not asked about: it is tried again soon. */
+    private void notWatched(Throwable problem) {
+        String words = Work.explain(problem);
+        if (words != null) {
+            say(words, true);
+        }
+    }
+
     /** Shows the current text's name, place and format. */
     private void refresh() {
         EditorTab tab = current();
@@ -843,6 +1057,7 @@ final class MainWindow {
         for (Region one : List.of(languages, encodings, eols, place)) {
             one.setVisible(some);
         }
+        showWatch(some ? tab : null);
         if (!some) {
             stage.setTitle("NotepadFX");
             return;
@@ -1239,7 +1454,10 @@ final class MainWindow {
             return;
         }
         record Seen(EditorTab tab, Disk.Stamp stamp) {}
-        List<EditorTab> all = loadedTabs().stream().filter(tab -> tab.file() != null).toList();
+        List<EditorTab> all =
+                loadedTabs().stream()
+                        .filter(tab -> tab.file() != null && tab.watching == null)
+                        .toList();
         List<Path> files = all.stream().map(EditorTab::file).toList();
         keeper.run(
                 null,
@@ -1309,6 +1527,10 @@ final class MainWindow {
     }
 
     private void save(EditorTab tab, boolean elsewhere, Runnable then) {
+        if (tab.watching != null) {
+            say(text("watch.readOnly"));
+            return;
+        }
         if (!tab.area().isEditable()) {
             say(text("busy")); // what is written now would be the old text
             return;
@@ -1428,6 +1650,9 @@ final class MainWindow {
         if (tab.document() == null) {
             load(tab, loaded -> close(loaded));
             return;
+        }
+        if (tab.watching != null) {
+            watch(tab, false);
         }
         if (!tab.area().isEditable()) {
             say(text("busy"));
@@ -1662,6 +1887,10 @@ final class MainWindow {
 
     /** Works on a text in the background; meanwhile it cannot be changed. */
     <T> void change(EditorTab tab, String what, Change<T> change, Consumer<T> done) {
+        if (tab.watching != null) {
+            say(text("watch.readOnly"));
+            return;
+        }
         if (!tab.area().isEditable()) {
             say(text("busy"));
             return;
@@ -2149,6 +2378,9 @@ final class MainWindow {
 
     void stop() throws IOException {
         stopped = true;
+        watchAgain.stop();
+        watcher.cancel();
         keeper.finish(5);
+        watcher.finish(1);
     }
 }

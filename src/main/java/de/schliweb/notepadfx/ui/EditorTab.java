@@ -3,6 +3,7 @@ package de.schliweb.notepadfx.ui;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Tab;
 import javafx.scene.control.Tooltip;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 /** A tab with a text. One taken over from the last run is read when it is first looked at. */
@@ -22,6 +23,21 @@ final class EditorTab extends Tab {
 
     /** The name of that copy, or null. */
     String kept;
+
+    /** While the file is watched, as {@code tail -f} does; else null. */
+    Watching watching;
+
+    /**
+     * Where the file's last line starts, which is read again; negative before the first look. How
+     * long the file was and which one it was, to notice it being emptied or put in place of another.
+     */
+    static final class Watching {
+        long next = -1;
+        long size;
+        Object key;
+        boolean reading;
+        boolean gone;
+    }
 
     EditorTab(Document document, EditorArea area) {
         show(document, area);
@@ -43,6 +59,13 @@ final class EditorTab extends Tab {
 
     private void title(String name, boolean changed, String tip) {
         setText((changed ? "● " : "") + name);
+        if (watching == null) {
+            setGraphic(null);
+        } else if (getGraphic() == null) {
+            Region eye = new Region();
+            eye.getStyleClass().add("watching");
+            setGraphic(eye);
+        }
         if (getTooltip() == null || !java.util.Objects.equals(getTooltip().getText(), tip)) {
             setTooltip(tip == null ? null : new Tooltip(tip));
         }

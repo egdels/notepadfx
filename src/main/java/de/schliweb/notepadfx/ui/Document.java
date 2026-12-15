@@ -8,6 +8,7 @@ import de.schliweb.notepadfx.core.Lines;
 import de.schliweb.notepadfx.core.Search.Hit;
 import de.schliweb.notepadfx.core.Snapshot;
 import de.schliweb.notepadfx.core.Store;
+import de.schliweb.notepadfx.core.Tail;
 import de.schliweb.notepadfx.core.TextFile;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -440,6 +441,31 @@ final class Document {
         saved(history.state(), encoding, eol);
         exact = text.exact();
         mixed = text.mixed();
+        changed.run();
+    }
+
+    /**
+     * Puts what was added to the file in place of the last line, which may have been unfinished. It
+     * is the file's text then; nothing of it can be undone.
+     */
+    void grow(Tail.Grown grown) {
+        settle.run();
+        boolean wasExact = exact;
+        boolean wasMixed = mixed;
+        boolean hadEnds = size() > 1;
+        Store.Writer writer = store().new Writer();
+        grown.writeTo(writer);
+        put(size() - 1, 1, writer.finish());
+        history.clear();
+        saved(history.state(), encoding, eol);
+        exact = wasExact && grown.done().exact();
+        mixed = wasMixed
+                || grown.done().mixed()
+                || grown.ended() && hadEnds && grown.done().eol() != eol;
+        if (grown.ended() && !hadEnds) {
+            eol = grown.done().eol();
+            savedEol = eol;
+        }
         changed.run();
     }
 

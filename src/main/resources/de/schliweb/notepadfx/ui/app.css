@@ -102,3 +102,12 @@
 .compare-title { -fx-padding: 3 10; -fx-font-weight: bold; }
 .split-pane { -fx-padding: 0; -fx-background-color: -screen; }
 .split-pane > .split-pane-divider { -fx-padding: 0 0 2 0; -fx-background-color: -rule; }
+/* An eye with its pupil: the file is being watched. */
+.watching { -fx-shape: "M0 5 C3 -1 11 -1 14 5 C11 11 3 11 0 5 Z M7 1.8 A3.2 3.2 0 1 0 7 8.2 A3.2 3.2 0 1 0 7 1.8 Z M7 3.5 A1.5 1.5 0 1 1 7 6.5 A1.5 1.5 0 1 1 7 3.5 Z";
+    -fx-background-color: -brand; -fx-min-width: 14; -fx-pref-width: 14; -fx-max-width: 14;
+    -fx-min-height: 9; -fx-pref-height: 9; -fx-max-height: 9; }
+.status .toggle-button { -fx-background-color: transparent; -fx-padding: 2 6; -fx-background-radius: 4; }
+.status .toggle-button:hover { -fx-background-color: -hover; }
+.status .toggle-button:selected { -fx-background-color: -selected; }
+.status .toggle-button .watching { -fx-background-color: -muted; }
+.status .toggle-button:selected .watching { -fx-background-color: -brand; }

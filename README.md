@@ -23,6 +23,10 @@ gigabyte. GPLv3.
   character does not exist in the chosen encoding, the app asks before writing. Line endings as well.
 - **Highlighting:** Java, JSON, XML, HTML, CSS, JavaScript, Python, SQL, shell, YAML, properties, INI,
   Markdown.
+- **Watching a file (tail -f):** View › Watch File, or the eye in the status bar. What others add to the file
+  appears at the end, as long as the caret is there; whoever clicks further up stays there. Meanwhile the
+  text cannot be changed. Only what was added is read, so a log of gigabytes is followed as quickly as a
+  small one. If the file is emptied or replaced (log rotation), it is read anew.
 - **Nothing gets lost:** what is not saved is there again at the next start. Files are written beside the
   old one first, which they then replace; rights, tags and the date of creation stay. If another program changes an open file, the app says so.
 
@@ -46,6 +50,8 @@ Deliberately not there: several carets, column selection, macros, plugins.
   part of it to themselves: macOS for web pages (.html; there with ⌘I in the Finder), and Windows for
   everything (the app opens the page in the settings).
 - `.command` and `.desktop` files are never claimed: a double click has to go on starting them.
+- A watched file is looked at twice a second. If it is changed somewhere other than at its end without
+  becoming shorter, only the end is read. Watching ends with the app; it is not remembered for the next start.
 - An expression that can match a line end needs the text as one piece, which works up to about a
   gigabyte. All others have no such limit.
 
