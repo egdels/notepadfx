@@ -86,6 +86,7 @@ final class EditorArea extends CodeArea {
                     }
                 });
         addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, e -> endComposition());
+        dragsKeepTheirSelection(this);
         focusedProperty().addListener((o, was, now) -> endComposition());
         setOnInputMethodTextChanged(this::compose);
         setInputMethodRequests(new Requests());
@@ -98,6 +99,20 @@ final class EditorArea extends CodeArea {
                         });
         document.exchanged = () -> wanted(selected());
         select(TextPos.ZERO); // without a caret typing would do nothing
+    }
+
+    /**
+     * A second or third click selects a word or the line, but the area does so even when the mouse
+     * was dragged after pressing: what was dragged over would then be lost on letting go.
+     */
+    static void dragsKeepTheirSelection(CodeArea area) {
+        area.addEventFilter(
+                javafx.scene.input.MouseEvent.MOUSE_CLICKED,
+                e -> {
+                    if (e.getClickCount() > 1 && !e.isStillSincePress()) {
+                        e.consume();
+                    }
+                });
     }
 
     /** Scrolls to a place even if it is selected already. */

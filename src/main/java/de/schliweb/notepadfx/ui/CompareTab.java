@@ -356,6 +356,7 @@ final class CompareTab extends Tab {
                             });
             addEventFilter(ScrollEvent.ANY, e -> leader = this);
             addEventFilter(MouseEvent.MOUSE_PRESSED, e -> leader = this);
+            EditorArea.dragsKeepTheirSelection(this);
             addEventFilter(KeyEvent.KEY_PRESSED, e -> leader = this);
             setStyle(window.codeStyle());
         }

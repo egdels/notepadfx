@@ -229,4 +229,44 @@ public class EditTrial extends Trial {
         menu("minify");
         assertTrue(text(), text().contains("<b>Hallo</b> <i>Welt</i>"));
     }
+
+    /** A mouse event in the text, at a place within the area. */
+    private void mouse(
+            javafx.event.EventType<javafx.scene.input.MouseEvent> type, double x, int clicks,
+            boolean still) {
+        run(() -> {
+            EditorArea area = area();
+            Node text = area.lookupAll("*").stream()
+                    .filter(javafx.scene.text.TextFlow.class::isInstance).findFirst().orElseThrow();
+            javafx.geometry.Point2D scene = area.localToScene(x, 12);
+            var window = area.getScene().getWindow();
+            double screenX = window.getX() + area.getScene().getX() + scene.getX();
+            double screenY = window.getY() + area.getScene().getY() + scene.getY();
+            javafx.event.Event.fireEvent(text, new javafx.scene.input.MouseEvent(
+                    type, x, 12, screenX, screenY, javafx.scene.input.MouseButton.PRIMARY, clicks,
+                    false, false, false, false, type == javafx.scene.input.MouseEvent.MOUSE_PRESSED,
+                    false, false, false, false, still, null));
+        });
+    }
+
+    @Test
+    public void draggingAfterAClickSelectsNeitherWordNorLine() {
+        set("Der Hund bellt laut im Garten.");
+        draw();
+        var pressed = javafx.scene.input.MouseEvent.MOUSE_PRESSED;
+        var released = javafx.scene.input.MouseEvent.MOUSE_RELEASED;
+        var clicked = javafx.scene.input.MouseEvent.MOUSE_CLICKED;
+        for (int clicks = 2; clicks <= 3; clicks++) {
+            mouse(pressed, 120, clicks, true);
+            Hit before = selected();
+            mouse(released, 200, clicks, false);
+            mouse(clicked, 200, clicks, false);
+            assertEquals(before, selected());
+        }
+        // Without moving it is a double click still.
+        mouse(pressed, 120, 2, true);
+        mouse(released, 120, 2, true);
+        mouse(clicked, 120, 2, true);
+        assertEquals(new Hit(0, 4, 0, 8), selected());
+    }
 }
