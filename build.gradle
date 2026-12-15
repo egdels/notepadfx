@@ -59,6 +59,9 @@ test {
     doFirst { crashes.mkdirs() }
     jvmArgs "-XX:ErrorFile=${crashes}/hs_err_%p.log"
     systemProperty 'user.language', 'de'
+    // Drawn without the graphics card: build computers without one (macOS on Intel) break down
+    // otherwise, and the pictures come out the same everywhere.
+    systemProperty 'prism.order', 'sw'
     ['huge', 'json'].findAll { project.hasProperty(it) }.each {
         systemProperty it, project.property(it)
         outputs.upToDateWhen { false }

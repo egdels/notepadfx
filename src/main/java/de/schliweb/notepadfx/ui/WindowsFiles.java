@@ -8,15 +8,18 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.nio.file.Path;
+import java.util.List;
 
-/** What Windows knows about a file and Java does not tell: how many names it has. */
+/** What Windows knows about a file and Java does not tell: how many names it has, and which it is. */
 final class WindowsFiles {
 
     private static final int SHARE_ALL = 1 | 2 | 4;
     private static final int OPEN_EXISTING = 3;
     private static final int BACKUP_SEMANTICS = 0x02000000; // also for folders
     /** In BY_HANDLE_FILE_INFORMATION, after attributes, three times and three numbers. */
+    private static final long VOLUME = 28;
     private static final long LINKS = 40;
+    private static final long INDEX = 44;
     private static final long INFORMATION = 52;
 
     private static final MethodHandle OPEN;
@@ -64,8 +67,24 @@ final class WindowsFiles {
 
     /** How many names the file has; 0 if this is no Windows or it cannot be told. */
     static int links(Path file) {
+        MemorySegment information = information(file);
+        return information == null ? 0 : information.get(ValueLayout.JAVA_INT, LINKS);
+    }
+
+    /** Which file it is, whatever its name, as Java tells elsewhere; null if it cannot be told. */
+    static Object key(Path file) {
+        MemorySegment information = information(file);
+        return information == null
+                ? null
+                : List.of(
+                        information.get(ValueLayout.JAVA_INT, VOLUME),
+                        information.get(ValueLayout.JAVA_INT, INDEX),
+                        information.get(ValueLayout.JAVA_INT, INDEX + 4));
+    }
+
+    private static MemorySegment information(Path file) {
         if (OPEN == null) {
-            return 0;
+            return null;
         }
         try (Arena arena = Arena.ofConfined()) {
             String name = file.toAbsolutePath() + "\0";
@@ -78,19 +97,19 @@ final class WindowsFiles {
                             wide, 0, SHARE_ALL, MemorySegment.NULL, OPEN_EXISTING,
                             BACKUP_SEMANTICS, MemorySegment.NULL);
             if (handle.address() == -1L || handle.address() == 0) {
-                return 0;
+                return null;
             }
             try {
-                MemorySegment information = arena.allocate(INFORMATION, 4);
+                MemorySegment information = Arena.ofAuto().allocate(INFORMATION, 4);
                 int done = (int) INFO.invokeExact(handle, information);
-                return done == 0 ? 0 : information.get(ValueLayout.JAVA_INT, LINKS);
+                return done == 0 ? null : information;
             } finally {
                 int closed = (int) CLOSE.invokeExact(handle);
                 assert closed != 0;
             }
         } catch (Throwable e) {
             System.err.println("Cannot ask Windows about " + file + ": " + e);
-            return 0;
+            return null;
         }
     }
 }

@@ -948,9 +948,10 @@ final class MainWindow {
             long known = watching.size;
             Object key = watching.key;
             Disk.Stamp stamp = document.stamp;
+            boolean back = watching.gone; // whatever is there now is another file
             watcher.run(
                     null,
-                    (cancel, progress) -> look(file, encoding, next, known, key, stamp, cancel),
+                    (cancel, progress) -> look(file, encoding, next, known, key, stamp, back, cancel),
                     seen -> took(tab, watching, seen),
                     () -> watching.reading = false);
         }
@@ -962,7 +963,7 @@ final class MainWindow {
     /** In the background. */
     private static Watched look(
             Path file, Encoding encoding, long next, long known, Object key, Disk.Stamp stamp,
-            Cancel cancel)
+            boolean back, Cancel cancel)
             throws IOException {
         Disk.Stamp now = Disk.Stamp.of(file);
         if (now == Disk.Stamp.NONE) {
@@ -973,7 +974,7 @@ final class MainWindow {
             long size = channel.size(); // what the system says about the file may lag behind
             boolean first = next < 0;
             // Shorter than before, also if that happened just after the look at its stamp.
-            boolean anew = size < known || key != null && !key.equals(nowKey);
+            boolean anew = back || size < known || key != null && !key.equals(nowKey);
             if (first && !anew) {
                 // the text was read up to a carriage return at its end, which waits now
                 anew = !now.equals(stamp) || Tail.usable(channel, known, encoding) != known;
@@ -993,7 +994,8 @@ final class MainWindow {
 
     private static Object fileKey(Path file) {
         try {
-            return Files.readAttributes(file, BasicFileAttributes.class).fileKey();
+            Object key = Files.readAttributes(file, BasicFileAttributes.class).fileKey();
+            return key != null ? key : WindowsFiles.key(file);
         } catch (IOException e) {
             return null;
         }
