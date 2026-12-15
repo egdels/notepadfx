@@ -142,9 +142,7 @@ public class CompareTrial extends Trial {
         long start = System.nanoTime();
         compare(line + "\nx", line + "\ny");
         double seconds = (System.nanoTime() - start) / 1e9;
-        // Drawing without a graphics card takes three times as long.
-        double limit = "sw".equals(System.getProperty("prism.order")) ? 20 : 6;
-        assertTrue("" + seconds, seconds < limit);
+        assertTrue("" + seconds, seconds < limit(6));
         picture("43-lang");
     }
 

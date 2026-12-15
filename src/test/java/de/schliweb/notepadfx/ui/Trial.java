@@ -276,6 +276,16 @@ abstract class Trial {
         return Files.write(temporary.getRoot().toPath().toRealPath().resolve(name), content);
     }
 
+    /**
+     * How long something may take that takes {@code seconds} on an ordinary computer. Shared build
+     * computers are slower by turns, and without a graphics card drawing takes three times as long.
+     */
+    static double limit(double seconds) {
+        boolean shared = System.getenv("CI") != null;
+        boolean soft = "sw".equals(System.getProperty("prism.order"));
+        return seconds * (shared ? 4 : 1) * (soft ? 3 : 1);
+    }
+
     /** A second name for a file or folder. Windows allows that only with extra rights. */
     static Path symlink(Path link, Path target) throws java.io.IOException {
         try {

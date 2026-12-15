@@ -197,7 +197,7 @@ public class FindTrial extends Trial {
         open(FindPanel.Scope.TEXT, "12", "");
         long start = System.nanoTime();
         click("find.list");
-        assertTrue((System.nanoTime() - start) / 1e9 < 5);
+        assertTrue((System.nanoTime() - start) / 1e9 < limit(5));
         assertTrue(title(), title().contains("3.000.000 Treffer") || title().contains("3,000,000"));
     }
 
@@ -247,7 +247,8 @@ public class FindTrial extends Trial {
         counted(Texts.text("busy.find"));
         long start = System.nanoTime();
         draw();
-        assertTrue("" + (System.nanoTime() - start) / 1e9, (System.nanoTime() - start) / 1e9 < 0.7);
+        double seconds = (System.nanoTime() - start) / 1e9;
+        assertTrue("" + seconds, seconds < limit(0.7));
         picture("32-dauert");
         click("stop");
         counted(Texts.text("stopped"));

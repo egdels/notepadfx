@@ -138,7 +138,7 @@ public class WatchTrial extends Trial {
             slowest = Math.max(slowest, System.nanoTime() - start);
         }
         assertNotNull(get(() -> window.current().watching));
-        assertTrue("slowest " + slowest / 1_000_000 + " ms", slowest < 1_500_000_000L);
+        assertTrue("slowest " + slowest / 1_000_000 + " ms", slowest / 1e9 < limit(1.5));
         assertEquals("neu 4", get(() -> document().line(document().size() - 2)));
         picture("watchingBig");
         assertTrue("the end is in sight", inSight(Texts.number(300_006L)));

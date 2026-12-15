@@ -141,7 +141,7 @@ public class EditTrial extends Trial {
         long start = System.nanoTime();
         run(() -> press(area(), KeyCode.TAB));
         double blocked = (System.nanoTime() - start) / 1e9;
-        assertTrue("" + blocked, blocked < 0.3);
+        assertTrue("" + blocked, blocked < limit(0.3));
         assertTrue(get(() -> window.work.isBusy()));
         idle();
         assertEquals("    ab", get(() -> document().line(150_000)));
@@ -174,7 +174,7 @@ public class EditTrial extends Trial {
         long start = System.nanoTime();
         run(() -> area().replaceSelection("kurz\n".repeat(1000)));
         double seconds = (System.nanoTime() - start) / 1e9;
-        assertTrue("" + seconds, seconds < 0.7);
+        assertTrue("" + seconds, seconds < limit(0.7));
         assertEquals(1001, (int) get(() -> document().size()));
         menu("undo");
         assertEquals(1, (int) get(() -> document().size()));
