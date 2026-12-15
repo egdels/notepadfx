@@ -150,7 +150,7 @@ public class FindTrial extends Trial {
     public void openFilesByAnotherName() throws Exception {
         Path folder = temporary.newFolder("Dir").toPath().toRealPath();
         Path file = Files.writeString(folder.resolve("a.txt"), "foo");
-        Path link = Files.createSymbolicLink(folder.resolveSibling("link"), folder);
+        Path link = symlink(folder.resolveSibling("link"), folder);
         open(file);
         type("foo ");
         open(FindPanel.Scope.FOLDER, "foo", "x");

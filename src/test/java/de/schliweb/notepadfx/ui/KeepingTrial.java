@@ -156,6 +156,7 @@ public class KeepingTrial extends Trial {
 
     @Test
     public void failedReloadIsNotUpToDate() throws Exception {
+        assumePosix(); // a file only some may read
         Path file = file("c.txt", "alt".getBytes());
         open(file);
         later(file, "neu von anderen");
@@ -275,6 +276,7 @@ public class KeepingTrial extends Trial {
 
     @Test
     public void copiesAreForOneselfOnly() throws Exception {
+        assumePosix();
         type("geheim");
         keep();
         try (var files = Files.list(folder.resolve("unsaved"))) {
@@ -301,7 +303,7 @@ public class KeepingTrial extends Trial {
         assertEquals(1, get(() -> window.loadedTabs().stream()
                 .filter(t -> file.equals(t.file())).count()).intValue());
         // The same by another name.
-        Path link = Files.createSymbolicLink(file.resolveSibling("link.txt"), file);
+        Path link = symlink(file.resolveSibling("link.txt"), file);
         int before = tabs();
         open(link);
         assertEquals(before, tabs());

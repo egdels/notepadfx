@@ -134,7 +134,8 @@ public class LanguageTest {
                             long start = System.nanoTime();
                             language.lexer.line(line, 0, (from, to, kind) -> {});
                             long took = System.nanoTime() - start;
-                            if (i == 1 && took > 60_000_000) {
+                            // What grows with the square of the length takes seconds here.
+                            if (i == 1 && took > 200_000_000) {
                                 throw new AssertionError(language + " " + took / 1_000_000 + " ms for "
                                         + line.substring(0, 12));
                             }

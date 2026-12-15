@@ -972,11 +972,12 @@ final class MainWindow {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
             long size = channel.size(); // what the system says about the file may lag behind
             boolean first = next < 0;
-            boolean anew =
-                    first
-                            // the text was read up to a carriage return at its end, which waits now
-                            ? !now.equals(stamp) || Tail.usable(channel, known, encoding) != known
-                            : size < known || key != null && !key.equals(nowKey);
+            // Shorter than before, also if that happened just after the look at its stamp.
+            boolean anew = size < known || key != null && !key.equals(nowKey);
+            if (first && !anew) {
+                // the text was read up to a carriage return at its end, which waits now
+                anew = !now.equals(stamp) || Tail.usable(channel, known, encoding) != known;
+            }
             if (anew) {
                 TextFile text = Tail.whole(channel, size, null, cancel, at -> {});
                 return new Watched.Anew(

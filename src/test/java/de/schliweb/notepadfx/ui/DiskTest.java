@@ -39,7 +39,10 @@ public class DiskTest {
     @Test
     public void keepsWhatElseIsKnownAboutAFile() throws Exception {
         Path file = Files.writeString(temporary.getRoot().toPath().resolve("a.txt"), "alt");
-        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r-----"));
+        boolean posix = file.getFileSystem().supportedFileAttributeViews().contains("posix");
+        if (posix) {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r-----"));
+        }
         FileTime created = FileTime.fromMillis(1_500_000_000_000L);
         Files.getFileAttributeView(file, BasicFileAttributeView.class).setTimes(null, null, created);
         var view = Files.getFileAttributeView(file, UserDefinedFileAttributeView.class);
@@ -48,11 +51,15 @@ public class DiskTest {
         if (mac) {
             run("chmod", "+a", "everyone deny delete", file.toString());
         }
-        Object node = Files.getAttribute(file, "unix:ino");
+        Object node = posix ? Files.getAttribute(file, "unix:ino") : null;
         write(file, "neu");
         assertEquals("neu", Files.readString(file));
-        assertEquals("rw-r-----", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
         assertTrue(Files.getFileAttributeView(file, UserDefinedFileAttributeView.class).list().contains("merkmal"));
+        if (!posix) { // Windows
+            assertEquals(created, Files.getAttribute(file, "creationTime"));
+            return;
+        }
+        assertEquals("rw-r-----", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
         if (mac) {
             assertEquals(created, Files.getAttribute(file, "creationTime"));
             assertTrue(run("ls", "-le", file.toString()).contains("everyone deny delete"));

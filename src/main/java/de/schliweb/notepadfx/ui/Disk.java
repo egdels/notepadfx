@@ -247,6 +247,8 @@ final class Disk {
                         target, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 Object names = Files.getAttribute(target, "unix:nlink");
                 fits = old.owner().equals(Files.getOwner(part)) && ((Number) names).intValue() == 1;
+            } else if (fits && !POSIX) {
+                fits = WindowsFiles.links(target) <= 1; // 0: cannot be told, which is rare
             }
             if (fits && !MacFiles.copyAttributes(target, part)) {
                 Files.copy(

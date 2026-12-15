@@ -276,6 +276,22 @@ abstract class Trial {
         return Files.write(temporary.getRoot().toPath().toRealPath().resolve(name), content);
     }
 
+    /** A second name for a file or folder. Windows allows that only with extra rights. */
+    static Path symlink(Path link, Path target) throws java.io.IOException {
+        try {
+            return Files.createSymbolicLink(link, target);
+        } catch (java.nio.file.FileSystemException e) {
+            org.junit.Assume.assumeNoException(e);
+            throw e;
+        }
+    }
+
+    /** Rights for owner, group and others, which Windows does not have. */
+    static void assumePosix() {
+        org.junit.Assume.assumeTrue(
+                java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+    }
+
     void open(Path file) {
         run(() -> window.open(List.of(file)));
         idle();

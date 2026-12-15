@@ -54,6 +54,10 @@ test {
     maxHeapSize = '6g'
     testLogging { exceptionFormat = 'full'; showStandardStreams = true }
     jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // If the test process itself breaks down, Java's report of it lands with the test reports.
+    def crashes = layout.buildDirectory.dir('reports/crash').get().asFile
+    doFirst { crashes.mkdirs() }
+    jvmArgs "-XX:ErrorFile=${crashes}/hs_err_%p.log"
     systemProperty 'user.language', 'de'
     ['huge', 'json'].findAll { project.hasProperty(it) }.each {
         systemProperty it, project.property(it)

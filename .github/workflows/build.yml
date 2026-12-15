@@ -39,6 +39,21 @@ jobs:
       # The same on every system: made once.
       - if: matrix.os == 'ubuntu-latest'
         run: ./gradlew jars
+      - if: failure()
+        name: Say which tests failed, where it can be read without logging in
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, re, html
+          for f in glob.glob('build/test-results/test/*.xml'):
+              t = open(f, encoding='utf-8').read()
+              for m in re.finditer(r'<testcase name="([^"]+)" classname="[^"]*?([^".]+)"[^>]*>\s*<(failure|error) message="([^"]*)"', t):
+                  text = html.unescape(m.group(4)).replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                  print(f'::error title={m.group(2)}.{m.group(1)}::{text[:900]}')
+          for f in glob.glob('build/reports/crash/*.log'):
+              head = ''.join(open(f, encoding='utf-8', errors='replace').readlines()[:40])
+              print('::error title=The test process broke down::' + head.replace('%', '%25').replace('\n', '%0A')[:3500])
+          PY
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

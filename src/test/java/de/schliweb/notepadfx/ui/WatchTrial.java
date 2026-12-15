@@ -15,6 +15,12 @@ import org.junit.Test;
 /** A file being written by others, followed as tail -f does. */
 public class WatchTrial extends Trial {
 
+    /** What is left of a test must not go on looking at files. */
+    @org.junit.After
+    public void stopWatching() {
+        run(() -> window.loadedTabs().forEach(tab -> window.watch(tab, false)));
+    }
+
     private static void add(Path file, String text) throws Exception {
         Files.writeString(file, text, StandardOpenOption.APPEND);
     }
