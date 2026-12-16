@@ -32,7 +32,7 @@ Status: **open**, **fixed** (with a test), **kept** (on purpose, with the reason
 | 15 | A U+FEFF at the start of a text is lost through the copies of unsaved texts. | `MainWindow` keeping, `TextFile.read` | [B] | fixed |
 | 16 | Big5: five characters count as read exactly but are written back differently. | `TextFile` | [B] | fixed |
 | 17 | Save As onto the file's own name skips the question about changes outside; on macOS another spelling of the name skips the encoding warning. | `MainWindow.save` | [A] | fixed |
-| 18 | Linux: saving loses access lists and the SELinux label. | `Disk.beside` | [A] | fixed, not tried on Linux: all extended attributes are copied through the C library, else the file is written into itself |
+| 18 | Linux: saving loses access lists and the SELinux label. | `Disk.beside` | [A] | fixed, tried in a Linux VM: all extended attributes are copied through the C library, else the file is written into itself |
 | 19 | When the only file of the session is gone, the window has no tab. | `MainWindow.load` | [B] | fixed |
 | 20 | A network drive that cannot be reached stops the window: file calls on its thread. | `MainWindow.open`, `save`, `load` | [A] | open: every file call of opening, saving and looking for changes must leave the window\'s thread; a larger change of its own |
 
