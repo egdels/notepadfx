@@ -320,4 +320,39 @@ public class KeepingTrial extends Trial {
         assertEquals("xabc", text());
         assertNull(get(() -> window.current().waiting));
     }
+
+    @Test
+    public void savingAsAFileOpenInAnotherTabClosesThatTabFirst() throws Exception {
+        Path a = file("a.txt", "eins\n".getBytes());
+        Path b = file("b.txt", "zwei\n".getBytes());
+        open(a);
+        open(b);
+        int before = tabs();
+        EditorTab second = get(() -> window.current());
+        Path same = a.getParent().resolve(".").resolve("a.txt"); // another way to the same file
+        answer(null);
+        assertFalse(get(() -> window.mayTake(second, same)));
+        assertEquals(before, tabs());
+        answer("save.closeOther");
+        assertTrue(get(() -> window.mayTake(second, same)));
+        assertEquals(before - 1, tabs());
+        assertTrue(get(() -> window.current() == second));
+        // With unsaved changes there, closing it asks; cancelling that keeps both.
+        open(a);
+        type("neu ");
+        asked.clear();
+        window.answers = (words, buttons) -> {
+            asked.add(words);
+            for (var button : buttons) {
+                if (Texts.text("save.closeOther").equals(button.getText())) {
+                    return button;
+                }
+            }
+            return javafx.scene.control.ButtonType.CANCEL;
+        };
+        assertFalse(get(() -> window.mayTake(second, a)));
+        assertEquals(2, asked.size());
+        assertEquals(before, tabs());
+        assertTrue(text(), text().startsWith("neu "));
+    }
 }

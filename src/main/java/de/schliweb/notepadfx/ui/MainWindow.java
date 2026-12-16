@@ -1549,6 +1549,9 @@ final class MainWindow {
                 return;
             }
             file = chosen.toPath().toAbsolutePath().normalize();
+            if (!mayTake(tab, file)) {
+                return;
+            }
         } else if (Files.exists(file) && !document.stamp.equals(Disk.Stamp.of(file))) {
             ButtonType over = choice("save.over", ButtonBar.ButtonData.OK_DONE);
             if (ask(Alert.AlertType.WARNING, text("save.changedOutside", document.title()), over,
@@ -1567,6 +1570,32 @@ final class MainWindow {
             }
         }
         save(tab, file, false, then);
+    }
+
+    /**
+     * Whether {@code tab} may be saved as {@code file}. If another tab has that file, it is closed
+     * first, asking as usual if it has unsaved changes: else the two would overwrite each other.
+     */
+    boolean mayTake(EditorTab tab, Path file) {
+        Path real = Disk.real(file);
+        EditorTab other = editorTabs().stream()
+                .filter(one -> one != tab && one.file() != null && real.equals(Disk.real(one.file())))
+                .findFirst().orElse(null);
+        if (other == null) {
+            return true;
+        }
+        ButtonType replace = choice("save.closeOther", ButtonBar.ButtonData.OK_DONE);
+        if (ask(Alert.AlertType.WARNING, text("save.openElsewhere", file.getFileName()), replace,
+                        ButtonType.CANCEL)
+                != replace) {
+            return false;
+        }
+        close(other);
+        if (tabs.getTabs().contains(other)) {
+            return false; // closing it was cancelled, or it is still being read or saved
+        }
+        tabs.getSelectionModel().select(tab);
+        return true;
     }
 
     private void save(EditorTab tab, Path file, boolean anyway, Runnable then) {
