@@ -78,7 +78,9 @@
 .window .note { -fx-text-fill: -muted; -fx-font-size: 12px; }
 .window .note.error { -fx-text-fill: -error; }
 .help { -fx-padding: 8; }
+/* The help is one entry of a menu: under the mouse it keeps its colours, as nothing is chosen there. */
 .help-item:focused { -fx-background-color: transparent; }
+.window .help-item:focused > .label, .window .help-item:focused > * > .label { -fx-text-fill: -ink; }
 
 .status { -fx-alignment: center-left; -fx-padding: 2 10; -fx-border-color: -rule; -fx-border-width: 1 0 0 0;
     -fx-min-height: 28; }
