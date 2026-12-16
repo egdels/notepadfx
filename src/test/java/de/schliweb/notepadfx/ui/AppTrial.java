@@ -222,7 +222,7 @@ public class AppTrial extends Trial {
     @Test
     public void restarting() throws Exception {
         Path file = file("datei.txt", "eins\nzwei".getBytes());
-        type("nur ein Gedanke");
+        type("\uFEFFnur ein Gedanke"); // a mark at the start is part of the text here
         open(file);
         run(() -> area().select(Document.at(1, 4)));
         type(" und drei");
@@ -244,7 +244,7 @@ public class AppTrial extends Trial {
         assertEquals("eins\nzwei", Files.readString(file));
         run(() -> window.tabPane().getSelectionModel().select(0));
         idle();
-        assertEquals("nur ein Gedanke", text());
+        assertEquals("\uFEFFnur ein Gedanke", text());
         assertNull(document().file);
         picture("11-neustart");
     }

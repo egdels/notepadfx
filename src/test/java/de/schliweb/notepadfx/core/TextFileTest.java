@@ -100,6 +100,10 @@ public class TextFileTest {
         assertFalse(file.exact());
         assertTrue(TextFile.of(new byte[] {'a', 0, 1, 'b', 'c'}, null).binary());
         assertTrue(TextFile.of("ä".getBytes(StandardCharsets.UTF_8), Encoding.LATIN1).exact());
+        // Big5 reads A1 5A, but writes what it reads as A1 C4: saving would change the file.
+        Encoding big5 = Encoding.ofKey("Big5");
+        assertFalse(TextFile.of(new byte[] {'a', (byte) 0xA1, 0x5A}, big5).exact());
+        assertTrue(TextFile.of("中文".getBytes("Big5"), big5).exact());
     }
 
     @Test

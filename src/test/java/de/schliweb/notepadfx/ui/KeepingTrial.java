@@ -376,4 +376,70 @@ public class KeepingTrial extends Trial {
         assertTrue(asked.isEmpty());
         assertEquals(before, tabs());
     }
+
+    @Test
+    public void anEncodingChosenHoldsWhenTheFileIsReadAnew() throws Exception {
+        Path file = file("e.txt", "é".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        open(file);
+        assertEquals("é", text());
+        call("reload", get(() -> window.current()), de.schliweb.notepadfx.core.Encoding.LATIN1, true);
+        idle();
+        assertEquals("Ã©", text());
+        later(file, "neu é");
+        call("lookForChanges");
+        idleAfterLooking();
+        assertEquals("neu Ã©", text());
+        // Also after the next start, when others have written to it meanwhile.
+        keep();
+        Files.writeString(file, "wieder é");
+        Files.setLastModifiedTime(
+                file, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 9000));
+        restart();
+        until("read", () -> document() != null && text().startsWith("wieder"));
+        assertEquals("wieder Ã©", text());
+        assertEquals(de.schliweb.notepadfx.core.Encoding.LATIN1, get(() -> document().encoding));
+    }
+
+    @Test
+    public void savingAsUnderItsOwnNameAsksAsSavingDoes() throws Exception {
+        Path file = file("f.txt", "alt".getBytes());
+        open(file);
+        later(file, "neu von anderen");
+        type("x");
+        // Spelt otherwise, as a Mac takes it too; on other systems the same name.
+        Path name = Files.exists(file.resolveSibling("F.TXT")) ? file.resolveSibling("F.TXT") : file;
+        window.savesTo = chooser -> name.toFile();
+        asked.clear();
+        answer(null);
+        menu("saveAs");
+        assertEquals(List.of(Texts.text("save.changedOutside", "f.txt")), List.copyOf(asked));
+        assertEquals("neu von anderen", Files.readString(file));
+        // A file read with bytes its encoding does not have is not written over without a word.
+        Path inexact = file("g.txt", new byte[] {'a', (byte) 0xFF});
+        open(inexact);
+        call("reload", get(() -> window.current()), de.schliweb.notepadfx.core.Encoding.UTF8, true);
+        idle();
+        assertFalse(get(() -> document().exact));
+        Path other = Files.exists(inexact.resolveSibling("G.TXT")) ? inexact.resolveSibling("G.TXT") : inexact;
+        window.savesTo = chooser -> other.toFile();
+        asked.clear();
+        answer(null);
+        menu("saveAs");
+        assertEquals(1, asked.size());
+        assertArrayEquals(new byte[] {'a', (byte) 0xFF}, Files.readAllBytes(inexact));
+    }
+
+    @Test
+    public void whenTheOnlyFileIsGoneThereIsAnEmptyText() throws Exception {
+        Path file = file("h.txt", "da".getBytes());
+        open(file);
+        run(() -> window.tabPane().getTabs().removeIf(t -> t != window.current()));
+        keep();
+        Files.delete(file);
+        restart(true);
+        until("a tab", () -> window.tabPane().getTabs().size() == 1 && document() != null);
+        assertEquals(1, asked.size());
+        assertNull(get(() -> document().file));
+        assertEquals("", text());
+    }
 }

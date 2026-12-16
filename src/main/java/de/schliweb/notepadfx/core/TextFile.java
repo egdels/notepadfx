@@ -203,6 +203,13 @@ public record TextFile(
                                         .onUnmappableCharacter(CodingErrorAction.REPORT)
                                         .decode(ByteBuffer.wrap(piece, start, end - start))
                                         .toString();
+                        // Some, as Big5, read a few characters that they then write otherwise.
+                        if (!from.charset().name().startsWith("UTF-")) {
+                            byte[] back = text.getBytes(from.charset());
+                            if (!Arrays.equals(back, 0, back.length, piece, start, end)) {
+                                throw new CharacterCodingException();
+                            }
+                        }
                     } catch (CharacterCodingException e) {
                         if (strict) {
                             return false;

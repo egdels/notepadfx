@@ -1394,8 +1394,8 @@ final class MainWindow {
         tab.loading = after;
         Session.Entry entry = tab.waiting;
         Disk.Stamp stamp = entry.file() == null ? Disk.Stamp.NONE : Disk.Stamp.of(entry.file());
-        // Another program may have written the file anew, in its own way.
-        Encoding encoding = stamp.equals(entry.stamp()) ? entry.encoding() : null;
+        // Another program may have written the file anew, in its own way; unless it was chosen.
+        Encoding encoding = stamp.equals(entry.stamp()) || entry.chosen() ? entry.encoding() : null;
         work.run(
                 text("busy.open", entry.title()),
                 (cancel, progress) ->
@@ -1417,6 +1417,7 @@ final class MainWindow {
                     } else {
                         document.stamp = stamp;
                     }
+                    document.chosen = entry.chosen() ? entry.encoding() : null;
                     EditorArea area = area(document);
                     tab.show(document, area);
                     tab.kept = entry.kept();
@@ -1441,6 +1442,7 @@ final class MainWindow {
                     tab.loading = null;
                     if (tab.document() == null && entry.kept() == null) {
                         tabs.getTabs().remove(tab); // the file is gone, which was said
+                        neverEmpty();
                     }
                 });
     }
@@ -1465,11 +1467,14 @@ final class MainWindow {
         }
         int line = tab.area().selected().line();
         Disk.Stamp stamp = Disk.Stamp.of(document.file);
+        // What was chosen once holds also when the file is read anew.
+        Encoding in = encoding != null ? encoding : document.chosen;
         change(
                 tab, text("busy.open", document.title()),
-                (text, cancel, progress) -> Disk.read(document.file, encoding, cancel, progress),
+                (text, cancel, progress) -> Disk.read(document.file, in, cancel, progress),
                 read -> {
                     document.reset(read);
+                    document.chosen = in;
                     document.stamp = stamp;
                     document.seen = null;
                     tab.area().select(Document.at(Math.min(line, document.size() - 1), 0));
@@ -1580,7 +1585,10 @@ final class MainWindow {
             if (!mayTake(tab, file)) {
                 return;
             }
-        } else if (Files.exists(file) && !document.stamp.equals(Disk.Stamp.of(file))) {
+        }
+        // Also when chosen again under its own name, or one spelt otherwise on a Mac.
+        boolean same = document.file != null && Disk.real(file).equals(Disk.real(document.file));
+        if (same && Files.exists(file) && !document.stamp.equals(Disk.Stamp.of(file))) {
             ButtonType over = choice("save.over", ButtonBar.ButtonData.OK_DONE);
             if (ask(Alert.AlertType.WARNING, text("save.changedOutside", document.title()), over,
                             ButtonType.CANCEL)
@@ -1588,7 +1596,7 @@ final class MainWindow {
                 return;
             }
         }
-        if (!document.exact && file.equals(document.file)) {
+        if (!document.exact && same) {
             ButtonType anyway = choice("save.inexactYes", ButtonBar.ButtonData.OK_DONE);
             if (ask(Alert.AlertType.WARNING,
                             text("save.inexact", document.title(), document.savedEncoding().label()),
@@ -1767,7 +1775,7 @@ final class MainWindow {
         return new Session.Entry(
                 document.file, document.title(), document.isSaved() ? null : kept,
                 document.encoding, document.eol, document.language(), tab.area().selected(),
-                document.stamp, document.exact, document.mixed);
+                document.stamp, document.exact, document.mixed, document.chosen != null);
     }
 
     /** Writes down what is open and what is not saved, for the next run. */
@@ -1818,10 +1826,15 @@ final class MainWindow {
                     for (Copy copy : copies) {
                         Disk.put(
                                 Session.keptFile(settings.folder, copy.name), true,
+                                // A text that begins with U+FEFF gets a mark before it, taken
+                                // away when read: else the text's own would be taken for one.
                                 out ->
                                         TextFile.write(
-                                                copy.text, Encoding.UTF8, Eol.LF, false, out, cancel,
-                                                share -> {}));
+                                                copy.text,
+                                                copy.text.line(0).startsWith("\uFEFF")
+                                                        ? Encoding.UTF8_MARK
+                                                        : Encoding.UTF8,
+                                                Eol.LF, false, out, cancel, share -> {}));
                     }
                     if (!copies.isEmpty()) {
                         Disk.sync(unsaved);

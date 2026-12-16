@@ -46,6 +46,9 @@ final class Document {
     /** Whether the lines of the file end differently. */
     boolean mixed;
 
+    /** The encoding chosen with "Read again as", to read the file in when it is read anew; or null. */
+    Encoding chosen;
+
     /** The part of the text to search in, or null. It moves along with changes. */
     Hit scope;
 
@@ -388,6 +391,9 @@ final class Document {
         history.saved(state);
         savedEncoding = encoding;
         savedEol = eol;
+        if (chosen != null && chosen != encoding) {
+            chosen = null; // written in another one now, which is found again when read
+        }
         exact = true;
         mixed = false;
         changed.run();

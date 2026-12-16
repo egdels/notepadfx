@@ -17,6 +17,7 @@ import javafx.application.Platform;
 import javafx.event.Event;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBase;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
@@ -124,12 +125,18 @@ abstract class Trial {
     }
 
     void restart() {
+        restart(false);
+    }
+
+    /** With {@code answering} what is asked while starting is answered as {@link #answer}(null) does. */
+    void restart(boolean answering) {
+        asked.clear();
         window = get(() -> {
             Stage stage = new Stage();
             stage.setX(0); // without a place the selection cannot be drawn
             stage.setY(0);
             MainWindow made = new MainWindow(stage, new Settings(folder));
-            made.answers = (words, buttons) -> {
+            made.answers = answering ? answers(null) : (words, buttons) -> {
                 throw new AssertionError("Not expected: " + words);
             };
             made.restore();
@@ -345,7 +352,11 @@ abstract class Trial {
     /** From now on the button with this text is pressed in every question. */
     void answer(String key) {
         asked.clear();
-        window.answers = (words, buttons) -> {
+        window.answers = answers(key);
+    }
+
+    private java.util.function.BiFunction<String, ButtonType[], ButtonType> answers(String key) {
+        return (words, buttons) -> {
             asked.add(words);
             for (var button : buttons) {
                 if (key == null ? button.getButtonData().isCancelButton() || buttons.length == 1

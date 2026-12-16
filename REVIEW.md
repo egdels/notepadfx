@@ -28,13 +28,13 @@ Status: **open**, **fixed** (with a test), **kept** (on purpose, with the reason
 | 11 | INI and YAML: a line with many `\"` takes time with the square of its length (20,000 characters: 425 ms) on the window's thread. | `Language` INI and YAML strings | [B] | fixed |
 | 12 | Shell: `$(( 1 << bits ))` makes the rest of the file a string; a heredoc ends early when a line has the end word's hash (`PY` and `pass`). | `CodeLexer` | [B] | fixed |
 | 13 | HTML minify removes the space between `<font>`, `<tt>`, `<big>` and other old inline elements. | `Xml.INLINE` | [B] | fixed |
-| 14 | "Read again as" is forgotten when the file is read anew after a change outside. | `MainWindow.changedOutside`, `load`, `look` | [B] | open |
-| 15 | A U+FEFF at the start of a text is lost through the copies of unsaved texts. | `MainWindow` keeping, `TextFile.read` | [B] | open |
-| 16 | Big5: five characters count as read exactly but are written back differently. | `TextFile` | [B] | open |
-| 17 | Save As onto the file's own name skips the question about changes outside; on macOS another spelling of the name skips the encoding warning. | `MainWindow.save` | [A] | open |
-| 18 | Linux: saving loses access lists and the SELinux label. | `Disk.beside` | [A] | open |
-| 19 | When the only file of the session is gone, the window has no tab. | `MainWindow.load` | [B] | open |
-| 20 | A network drive that cannot be reached stops the window: file calls on its thread. | `MainWindow.open`, `save`, `load` | [A] | open |
+| 14 | "Read again as" is forgotten when the file is read anew after a change outside. | `MainWindow.changedOutside`, `load`, `look` | [B] | fixed |
+| 15 | A U+FEFF at the start of a text is lost through the copies of unsaved texts. | `MainWindow` keeping, `TextFile.read` | [B] | fixed |
+| 16 | Big5: five characters count as read exactly but are written back differently. | `TextFile` | [B] | fixed |
+| 17 | Save As onto the file's own name skips the question about changes outside; on macOS another spelling of the name skips the encoding warning. | `MainWindow.save` | [A] | fixed |
+| 18 | Linux: saving loses access lists and the SELinux label. | `Disk.beside` | [A] | kept: Java cannot read or copy access lists and SELinux labels on Linux; that needs native calls or other programs |
+| 19 | When the only file of the session is gone, the window has no tab. | `MainWindow.load` | [B] | fixed |
+| 20 | A network drive that cannot be reached stops the window: file calls on its thread. | `MainWindow.open`, `save`, `load` | [A] | open: every file call of opening, saving and looking for changes must leave the window\'s thread; a larger change of its own |
 
 ## P3: small
 

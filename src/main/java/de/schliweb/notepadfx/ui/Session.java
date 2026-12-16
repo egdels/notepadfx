@@ -23,10 +23,11 @@ final class Session {
      * @param kept the name of the copy with what is not saved, or null
      * @param exact whether every byte of the file fitted the encoding
      * @param mixed whether the file's lines end differently
+     * @param chosen whether the encoding was chosen, not found
      */
     record Entry(
             Path file, String title, String kept, Encoding encoding, Eol eol, Language language,
-            Hit caret, Disk.Stamp stamp, boolean exact, boolean mixed) {}
+            Hit caret, Disk.Stamp stamp, boolean exact, boolean mixed, boolean chosen) {}
 
     private Session() {}
 
@@ -59,6 +60,7 @@ final class Session {
                             + caret.endColumn());
             all.setProperty(key + "exact", String.valueOf(entry.exact));
             all.setProperty(key + "mixed", String.valueOf(entry.mixed));
+            all.setProperty(key + "chosen", String.valueOf(entry.chosen));
             if (entry.stamp != null) {
                 all.setProperty(
                         key + "stamp", entry.stamp.time().toInstant() + " " + entry.stamp.size());
@@ -139,7 +141,8 @@ final class Session {
                                                         FileTime.from(java.time.Instant.parse(stamp[0])),
                                                         Long.parseLong(stamp[1]))),
                                 !"false".equals(all.getProperty(key + "exact")),
-                                "true".equals(all.getProperty(key + "mixed"))));
+                                "true".equals(all.getProperty(key + "mixed")),
+                                "true".equals(all.getProperty(key + "chosen"))));
                 known.add(kept);
             } catch (RuntimeException e) {
                 System.err.println("Cannot read entry " + i + " of the session: " + e);
@@ -156,7 +159,7 @@ final class Session {
                                 new Entry(
                                         null, Texts.text("restored"), name, Encoding.UTF8,
                                         Eol.ofSystem(), Language.PLAIN, new Hit(0, 0, 0, 0),
-                                        Disk.Stamp.NONE, true, false));
+                                        Disk.Stamp.NONE, true, false, false));
                     }
                 }
             } catch (IOException e) {
