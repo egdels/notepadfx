@@ -146,6 +146,12 @@ public final class Search {
                     : -1;
         }
 
+        /** Whether the empty last line of the text was looked at already, see {@link #atEnd}. */
+        private boolean endTried;
+
+        /** Where the match found last starts, or -1. */
+        private int lastFrom = -1;
+
         /** Goes to the next match that counts. */
         boolean find(Matcher match, int touched) {
             while (match.find()) {
@@ -161,8 +167,30 @@ public final class Search {
                         || from == content.length()
                         || !Character.isLowSurrogate(content.charAt(from))
                         || !Character.isHighSurrogate(content.charAt(from - 1))) {
+                    lastFrom = from;
                     return true;
                 }
+            }
+            return atEnd(match, touched);
+        }
+
+        /**
+         * Java's ^ never matches at the very end of a text, also after a line end, so an empty last
+         * line, as most files have after their last line end, would be no line for ^ and ^$. There
+         * it is tried once more, with a line end put after it that only this one place sees.
+         */
+        private boolean atEnd(Matcher match, int touched) {
+            int at = content.length();
+            if (endTried || end < text.size() || !text.line(end - 1).isEmpty()
+                    || match.regionEnd() != at || match.regionStart() > at || touched == at
+                    || lastFrom == at) {
+                return false;
+            }
+            endTried = true;
+            match.reset(content + "\n").region(at, at);
+            if (match.find() && match.start() == at) {
+                lastFrom = at;
+                return true;
             }
             return false;
         }

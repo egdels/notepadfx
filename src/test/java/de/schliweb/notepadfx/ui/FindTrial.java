@@ -425,4 +425,56 @@ public class FindTrial extends Trial {
         assertEquals("abc", get(() -> window.find().find.getText()));
         run(() -> window.find().close());
     }
+
+    @Test
+    public void aCaretInsideAMatchGoesOnToTheNextOneThatIsCounted() {
+        set("12345 678");
+        select(0, 2, 0, 2);
+        find(Mode.REGEX, "\\d+", "N");
+        counted(Texts.text("find.number", 2, 2));
+        assertEquals(new Hit(0, 6, 0, 9), get(() -> area().selected()));
+        click("find.replaceOne");
+        assertEquals("12345 N", text());
+        // F3 from a caret inside a match too.
+        set("aaaa b aa");
+        run(() -> window.find().find.setText("aa"));
+        select(0, 1, 0, 1);
+        click("find.next");
+        assertEquals(new Hit(0, 2, 0, 4), get(() -> area().selected()));
+    }
+
+    @Test
+    public void openingAgainOnAMatchOfSeveralLinesKeepsTheScope() {
+        set("x a\nb y a\nb");
+        find(Mode.ESCAPED, "a\\nb", "");
+        counted(Texts.text("find.number", 1, 2));
+        run(() -> window.find().open(FindPanel.Scope.TEXT, false));
+        assertEquals(FindPanel.Scope.TEXT, get(() -> window.find().scope()));
+        counted(Texts.text("find.number", 1, 2));
+    }
+
+    @Test
+    public void f3AfterClosingInTheSelectionGoesThroughTheText() {
+        set(FIVE);
+        select(1, 0, 2, 3);
+        open(FindPanel.Scope.TEXT, "foo", "");
+        counted("2 Treffer");
+        run(() -> window.find().close());
+        select(3, 1, 3, 1);
+        run(() -> window.find().next(true));
+        until("found", () -> area().selected().equals(new Hit(4, 0, 4, 3)));
+    }
+
+    @Test
+    public void editKeysOnTheFindPanelLeaveTheTextAlone() {
+        type("hallo");
+        open(FindPanel.Scope.TEXT, "abc", "");
+        run(() -> ((Node) field(window.find(), "matchCase")).requestFocus());
+        assertTrue(get(() -> window.stage.getScene().getFocusOwner() == field(window.find(), "matchCase")));
+        menu("undo");
+        menu("paste");
+        menu("cut");
+        assertEquals("hallo", text());
+        assertEquals("abc", get(() -> window.find().find.getText()));
+    }
 }

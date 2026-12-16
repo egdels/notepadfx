@@ -42,6 +42,15 @@ public class SearchTest {
         assertEquals("Hallo WELT", replace("hallo welt", Mode.REGEX, "(\\w+) (\\w+)", "\\u$1 \\U$2\\E"));
         assertEquals("> a\n> \n> b", replace("a\n\nb", Mode.REGEX, "^", "> "));
         assertEquals("a;\nb;", replace("a\nb", Mode.REGEX, "$", ";"));
+        // An empty last line, as after the line end at the end of most files, is a line too.
+        assertEquals("a\nb\n-", replace("a\nb\n", Mode.REGEX, "^$", "-"));
+        assertEquals("> a\n> ", replace("a\n", Mode.REGEX, "^", "> "));
+        assertEquals("a;\n;", replace("a\n", Mode.REGEX, "$", ";"));
+        assertEquals("a\nb", replace("a\nb", Mode.REGEX, "^$", "-"));
+        assertEquals("x", replace("a\n", Mode.REGEX, "a\\n", "x"));
+        assertEquals("a\n", replace("a\n", Mode.REGEX, "a(?=\\n\\n)", "x"));
+        assertEquals("a", replace("a\n", Mode.REGEX, "\\n(?=\\n)|\\n$", "").substring(0, 1));
+        assertEquals("> ", replace("", Mode.REGEX, "^", "> "));
         assertEquals("a\nb", replace("a\n\n\nb", Mode.REGEX, "\\n+", "\\n"));
         assertEquals("a,b", replace("a\nb", Mode.REGEX, "\\r\\n", ","));
         assertEquals("a,b", replace("a\nb", Mode.REGEX, "\\r?\\n", ","));
@@ -145,6 +154,14 @@ public class SearchTest {
             assertEquals(regex, piece.next(middle.line(), 3, true), parts.next(middle.line(), 3, true));
             assertEquals(regex, piece.previous(middle.line(), 0, true), parts.previous(middle.line(), 0, true));
         }
+        // Every line has a start and an end, also the empty one after the last line end.
+        var starts = new Search(all, query(Mode.REGEX, "^", "").ready(), new Cancel());
+        var ends = new Search(all, query(Mode.REGEX, "$", "").ready(), new Cancel());
+        assertEquals(all.size(), starts.find(Search.all(all), 0, share -> {}).count());
+        assertEquals(all.size(), ends.find(Search.all(all), 0, share -> {}).count());
+        int last = all.size() - 1;
+        assertEquals(new Hit(last, 0, last, 0), starts.next(last - 1, 3, true));
+        assertEquals(new Hit(last, 0, last, 0), starts.previous(last, 0, false));
     }
 
     @Test(timeout = 20_000)

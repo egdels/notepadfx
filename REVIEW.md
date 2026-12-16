@@ -20,11 +20,11 @@ Status: **open**, **fixed** (with a test), **kept** (on purpose, with the reason
 
 | # | Finding | Where | | Status |
 |---|---|---|---|---|
-| 6 | `^` never matches an empty last line: `^$` misses it, `^` → `> ` leaves it out. Most files end with a line end. | `Search.Block` | [B] | open |
-| 7 | With the caret inside a match, the jump selects the rest of it and counts it as a match; Replace changes only that rest. | `FindPanel.refresh`, `Search.preview` | [B] | open |
-| 8 | ⌘F while a match of several lines is selected switches to "Selection" and says nothing is selected. | `FindPanel.open` | [B] | open |
-| 9 | After closing the panel in "Selection", F3 and ⇧F3 do nothing and say nothing. | `FindPanel.next`, `close` | [B] | open |
-| 10 | ⌘Z, ⌘V and ⌘X act on the text behind the find panel when a check box or button there has the focus. | `MainWindow.edit` | [B] | open |
+| 6 | `^` never matches an empty last line: `^$` misses it, `^` → `> ` leaves it out. Most files end with a line end. | `Search.Block` | [B] | fixed |
+| 7 | With the caret inside a match, the jump selects the rest of it and counts it as a match; Replace changes only that rest. | `FindPanel.refresh`, `Search.preview` | [B] | fixed |
+| 8 | ⌘F while a match of several lines is selected switches to "Selection" and says nothing is selected. | `FindPanel.open` | [B] | fixed |
+| 9 | After closing the panel in "Selection", F3 and ⇧F3 do nothing and say nothing. | `FindPanel.next`, `close` | [B] | fixed |
+| 10 | ⌘Z, ⌘V and ⌘X act on the text behind the find panel when a check box or button there has the focus. | `MainWindow.edit` | [B] | fixed |
 | 11 | INI and YAML: a line with many `\"` takes time with the square of its length (20,000 characters: 425 ms) on the window's thread. | `Language` INI and YAML strings | [B] | open |
 | 12 | Shell: `$(( 1 << bits ))` makes the rest of the file a string; a heredoc ends early when a line has the end word's hash (`PY` and `pass`). | `CodeLexer` | [B] | open |
 | 13 | HTML minify removes the space between `<font>`, `<tt>`, `<big>` and other old inline elements. | `Xml.INLINE` | [B] | open |

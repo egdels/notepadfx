@@ -436,7 +436,8 @@ final class FindPanel extends VBox {
         EditorTab tab = window.current();
         if (tab != null && tab.area() != null) {
             Hit selected = tab.area().selected();
-            if (selected.line() != selected.endLine()) {
+            // Several lines selected are where to search, unless they are the match found last.
+            if (selected.line() != selected.endLine() && !selected.equals(own)) {
                 scope = scope == Scope.TEXT ? Scope.SELECTION : scope;
             } else if (!selected.isEmpty() && selected.endColumn() - selected.column() < 10_000) {
                 take(tab.document().text(selected), selected.equals(own));
@@ -672,7 +673,7 @@ final class FindPanel extends VBox {
                     boolean here = preview != null;
                     Hit next = null;
                     if (!here && found.count() > 0) {
-                        next = search.next(range, selected.line(), selected.column(), false);
+                        next = fromCaret(search, range, selected.line(), selected.column(), false);
                         next = next == null
                                 ? search.next(range, range.line(), range.column(), false)
                                 : next;
@@ -780,7 +781,9 @@ final class FindPanel extends VBox {
                     Search search = new Search(text, query, cancel);
                     Hit hit =
                             forward
-                                    ? search.next(range, from.endLine(), from.endColumn(), after)
+                                    ? from.isEmpty()
+                                            ? fromCaret(search, range, from.line(), from.column(), after)
+                                            : search.next(range, from.endLine(), from.endColumn(), after)
                                     : search.previous(range, from.line(), from.column(), after);
                     if (hit == null) {
                         around[0] = true;
@@ -800,6 +803,21 @@ final class FindPanel extends VBox {
                         refresh();
                     }
                 });
+    }
+
+    /**
+     * The first match that does not begin before the caret, found from the start of its line: a
+     * match found from the caret itself, such as "345" in "12345", would be none of those that are
+     * counted and replaced. With {@code after} an empty match right at the caret is passed by.
+     */
+    private static Hit fromCaret(Search search, Hit range, int line, int column, boolean after) {
+        int start = line == range.line() ? range.column() : 0;
+        Hit hit = search.next(range, line, Math.min(start, column), false);
+        while (hit != null && hit.line() == line
+                && (hit.column() < column || after && hit.isEmpty() && hit.column() == column)) {
+            hit = search.next(range, hit.endLine(), hit.endColumn(), hit.isEmpty());
+        }
+        return hit;
     }
 
     /** Replaces the selected match and goes to the next one. */
@@ -842,7 +860,8 @@ final class FindPanel extends VBox {
 
     /** The range to search, count, list or replace in; null if nothing was selected for it. */
     private Hit range(EditorTab tab) {
-        if (scope() == Scope.SELECTION) {
+        // Closed, the panel keeps no selection to search in: F3 goes through all of the text then.
+        if (scope() == Scope.SELECTION && isVisible()) {
             return tab.document().scope;
         }
         return new Hit(0, 0, tab.document().size() - 1, tab.document().line(tab.document().size() - 1).length());

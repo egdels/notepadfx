@@ -647,11 +647,22 @@ final class MainWindow {
 
     /** Edits the text, or the field that is being typed in. */
     private void edit(Consumer<EditorArea> inText, Consumer<TextInputControl> inField) {
-        if (stage.getScene().getFocusOwner() instanceof TextInputControl field) {
+        javafx.scene.Node owner = stage.getScene().getFocusOwner();
+        if (owner instanceof TextInputControl field) {
             inField.accept(field);
-        } else {
+        } else if (!within(owner, find)) {
+            // Not on a check box or button of the find panel: the text there is not what is in mind.
             ifCurrent(tab -> inText.accept(tab.area()));
         }
+    }
+
+    private static boolean within(javafx.scene.Node node, javafx.scene.Node ancestor) {
+        for (javafx.scene.Node one = node; one != null; one = one.getParent()) {
+            if (one == ancestor) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private List<EditorTab> editorTabs() {
