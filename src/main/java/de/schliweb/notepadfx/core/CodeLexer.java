@@ -109,7 +109,7 @@ final class CodeLexer implements Lexer {
             }
             if (shell && c == '<') {
                 var here = HERE_STARTS.matcher(line).region(at, length);
-                if (here.lookingAt()) {
+                if (!reckoning(line, at) && here.lookingAt()) {
                     after = here(here.group(1));
                     at = here.end();
                     sink.part(from, at, Kind.META);
@@ -209,8 +209,28 @@ final class CodeLexer implements Lexer {
             Pattern.compile("<<-?\\s{0,20}[\"'\\\\]?([A-Za-z_]\\w{0,60})[\"']?");
     private static final Pattern END = Pattern.compile("[A-Za-z_]\\w{0,60}");
 
+    /**
+     * The number of an end word. There are only 68 numbers for all words, so two words may share one:
+     * a word in capitals and one in small letters, as EOF and pass, never do.
+     */
     private static int here(String word) {
-        return HERE + Math.floorMod(word.hashCode(), 60);
+        boolean capitals = word.equals(word.toUpperCase(java.util.Locale.ROOT));
+        return HERE + (capitals ? 0 : 34) + Math.floorMod(word.hashCode(), 34);
+    }
+
+    /** Whether {@code at} is within (( )), where << shifts a number and starts no text. */
+    private static boolean reckoning(String line, int at) {
+        int open = 0;
+        for (int i = 0; i + 1 < at; i++) {
+            if (line.charAt(i) == '(' && line.charAt(i + 1) == '(') {
+                open++;
+                i++;
+            } else if (line.charAt(i) == ')' && line.charAt(i + 1) == ')') {
+                open = Math.max(0, open - 1);
+                i++;
+            }
+        }
+        return open > 0;
     }
 
     /** Whether what follows a text may follow one, so that it has ended there. */

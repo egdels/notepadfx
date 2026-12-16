@@ -33,9 +33,16 @@ public class LanguageTest {
         assertEquals("T[<a]N[b]S[\"1>2\"]T[>]M[&lt;]T[</a]T[>]", parts(Language.XML, "<a b=\"1>2\">x&lt;</a>"));
         assertEquals("C[<!--]C[ <b>]C[-->]T[<c]T[/]T[>]", parts(Language.XML, "<!-- <b>\n--><c/>"));
         assertEquals("N[a]C[# x]N[b]K[true]", parts(Language.YAML, "a: text # x\nb: true"));
+        // Not closed, a string goes on to the end of the line.
+        assertEquals("N[a]S[\"b \\\" c]", parts(Language.YAML, "a: \"b \\\" c"));
+        assertEquals("N[a ]S[\"b]", parts(Language.INI, "a = \"b"));
         assertEquals("T[.a]N[color]N[#fff]C[/* x]C[*/]N[top]N[-1px]", parts(Language.CSS, ".a { color: #fff; /* x\n*/ top: -1px }"));
         assertEquals("K[SELECT]K[from]S['it']S['s']C[-- c]", parts(Language.SQL, "SELECT a from b 'it''s' -- c"));
         assertEquals("M[$HOME]C[# c]M[${a#b}]", parts(Language.SHELL, "$HOME/x # c\n${a#b}"));
+        // Within (( )) << shifts a number; the end word of a text is not taken for another one.
+        assertEquals("N[1]K[echo]S[\"x\"]", parts(Language.SHELL, "n=$(( 1 << bits ))\necho \"x\""));
+        assertEquals("M[<<PY]S[if x:]S[    pass]S[PY]K[echo]",
+                parts(Language.SHELL, "python3 - <<PY\nif x:\n    pass\nPY\necho"));
         assertEquals("H[# T]S[```]S[# x]S[```]", parts(Language.MARKDOWN, "# T\n```\n# x\n```"));
     }
 
@@ -134,7 +141,8 @@ public class LanguageTest {
                         "key: \"" + value + "\"", "key = \"" + value + "\"", "key: '" + value + "'",
                         "text: " + value, value, "[".repeat(19_000), "*".repeat(19_000),
                         "`".repeat(19_000), "a:".repeat(9_000), "{ ".repeat(9_000), "_a ".repeat(6_000),
-                        "{,".repeat(9_000), "\"a ".repeat(6_000), "<".repeat(19_000), "a ".repeat(9_000)
+                        "{,".repeat(9_000), "\"a ".repeat(6_000), "<".repeat(19_000), "a ".repeat(9_000),
+                        "a = x\\\"".repeat(4_000), "\\\"".repeat(10_000)
                     }) {
                         for (int i = 0; i < 2; i++) {
                             long start = System.nanoTime();

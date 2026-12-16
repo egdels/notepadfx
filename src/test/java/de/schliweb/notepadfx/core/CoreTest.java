@@ -252,6 +252,8 @@ public class CoreTest {
         assertEquals(words, html(words, null));
         assertEquals("<p><b>a</b><i>b</i></p>", html("<p><b>a</b><i>b</i></p>", "  "));
         assertEquals("<p>a<br>b</p>", html("<p>a<br>b</p>", "  "));
+        String old = "<p><font>a</font> <tt>b</tt> <big>c</big> <strike>d</strike> <acronym>e</acronym></p>";
+        assertEquals(old, html(old, null));
         assertEquals("<head>\n  <meta charset=\"utf-8\">\n  <title>x</title>\n</head>",
                 html("<head><meta charset=\"utf-8\"><title>x</title></head>", "  "));
         String script = "<script>for(i=0;i<n;i++){ '</b>' }\n  x</script>";

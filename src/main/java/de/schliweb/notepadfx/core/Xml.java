@@ -54,12 +54,14 @@ public final class Xml {
     /** What is in them is no markup, or every space of it counts. */
     private static final Set<String> RAW = Set.of("script", "style", "textarea", "title");
 
+    /** Within text, so the spaces around them count; the old ones too, still found in pages. */
     private static final Set<String> INLINE =
-            Set.of("a", "abbr", "audio", "b", "bdi", "bdo", "br", "button", "canvas", "cite", "code",
-                    "data", "del", "dfn", "em", "i", "iframe", "img", "input", "ins", "kbd", "label",
-                    "map", "mark", "meter", "object", "output", "picture", "progress", "q", "ruby",
-                    "s", "samp", "select", "slot", "small", "span", "strong", "sub", "sup", "svg",
-                    "textarea", "time", "u", "var", "video", "wbr");
+            Set.of("a", "abbr", "acronym", "audio", "b", "bdi", "bdo", "big", "blink", "br", "button",
+                    "canvas", "cite", "code", "data", "del", "dfn", "em", "embed", "font", "i", "iframe",
+                    "img", "input", "ins", "kbd", "label", "map", "mark", "math", "meter", "nobr",
+                    "object", "output", "picture", "progress", "q", "rb", "rp", "rt", "rtc", "ruby",
+                    "s", "samp", "select", "slot", "small", "span", "strike", "strong", "sub", "sup",
+                    "svg", "textarea", "time", "tt", "u", "var", "video", "wbr");
 
     /** Elements whose end may be left out in HTML, and what ends them then. */
     private static final Map<String, Set<String>> ENDS =
