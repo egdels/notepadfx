@@ -21,6 +21,12 @@ public class LanguageTest {
     @Test
     public void colours() {
         assertEquals("K[int]N[0x1F]C[// x]", parts(Language.JAVA, "int a = 0x1F; // x"));
+        // After a dot it is a name, though the language knows the word.
+        assertEquals("K[const]", parts(Language.JAVASCRIPT, "const v = map.get(k); p.catch(e).finally(f); a\n  .delete(x)"));
+        assertEquals("K[import]K[if]", parts(Language.PYTHON, "import re\nif re.match(x): a.print"));
+        assertEquals("T[Foo]K[class]K[this]K[super]K[new]T[Inner]",
+                parts(Language.JAVA, "Foo.class; a.this; b.super; o.new Inner(); x.default"));
+        assertEquals("K[let]K[await]", parts(Language.JAVASCRIPT, "let a = [...await b]"));
         assertEquals("C[/* a]C[b */]K[new]T[Foo]S[\"\\\"x\"]", parts(Language.JAVA, "/* a\nb */ new Foo(\"\\\"x\")"));
         assertEquals("S[\"\"\"]S[ // no]S[\"\"\"]M[@Test]", parts(Language.JAVA, "\"\"\"\n // no\n\"\"\" @Test"));
         assertEquals("N[\"a\"]S[\"b\"]N[\"c\"]K[null]", parts(Language.JSON, "{\"a\": \"b\", \"c\" : null}"));

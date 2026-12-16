@@ -177,7 +177,8 @@ final class CodeLexer implements Lexer {
                     continue;
                 }
                 String word = line.substring(from, at);
-                if (keywords.contains(anyCase ? word.toLowerCase(java.util.Locale.ROOT) : word)) {
+                if (keywords.contains(anyCase ? word.toLowerCase(java.util.Locale.ROOT) : word)
+                        && !(member(line, from) && !AFTER_DOT.contains(word))) {
                     sink.part(from, at, Kind.KEYWORD);
                 } else if (capitalTypes && Character.isUpperCase(c)) {
                     sink.part(from, at, Kind.TYPE);
@@ -187,6 +188,18 @@ final class CodeLexer implements Lexer {
             at++;
         }
         return after;
+    }
+
+    /** Words that are still the language's own after a dot, as in Foo.class or Outer.this. */
+    private static final Set<String> AFTER_DOT = Set.of("class", "this", "super", "new");
+
+    /** Whether the word at {@code from} follows a dot, as map.get does: then it is a name. */
+    private static boolean member(String line, int from) {
+        int at = from - 1;
+        while (at >= 0 && (line.charAt(at) == ' ' || line.charAt(at) == '\t')) {
+            at--;
+        }
+        return at >= 0 && line.charAt(at) == '.' && !(at >= 2 && line.startsWith("...", at - 2));
     }
 
     /** From this state on it is a text after << in a shell, with a number made of its last line. */
