@@ -1310,21 +1310,13 @@ final class MainWindow {
     /** Opens a file, or goes to it if it is open. */
     private void open(Path chosen, Consumer<EditorTab> then) {
         Path file = chosen.toAbsolutePath().normalize();
-        Path real = Disk.real(file);
         for (EditorTab tab : editorTabs()) {
-            if (tab.file() != null && (file.equals(tab.file()) || real.equals(Disk.real(tab.file())))) {
-                tabs.getSelectionModel().select(tab);
-                if (then != null) {
-                    load(tab, then);
-                }
+            if (file.equals(tab.file())) {
+                goTo(tab, then == null ? List.of() : List.of(then));
                 return;
             }
         }
-        if (Files.isDirectory(file)) {
-            say(text("open.folder", file));
-            return;
-        }
-        List<Consumer<EditorTab>> waiting = opening.get(real);
+        List<Consumer<EditorTab>> waiting = opening.get(file);
         if (waiting != null) { // it is being read already
             if (then != null) {
                 waiting.add(then);
@@ -1335,23 +1327,60 @@ final class MainWindow {
         if (then != null) {
             after.add(then);
         }
-        opening.put(real, after);
-        Disk.Stamp stamp = Disk.Stamp.of(file);
+        opening.put(file, after);
+        List<EditorTab> open = editorTabs().stream().filter(tab -> tab.file() != null).toList();
+        List<Path> theirs = open.stream().map(EditorTab::file).toList();
+        record Opened(int same, boolean folder, Disk.Stamp stamp, TextFile read) {}
         work.run(
                 text("busy.open", file.getFileName()),
-                (cancel, progress) -> Disk.read(file, null, cancel, progress),
-                read -> {
-                    Document document =
-                            new Document(read, Language.of(file.getFileName().toString(), read.text().line(0)));
-                    document.file = file;
-                    document.stamp = stamp;
-                    EditorTab tab = add(document, area(document));
-                    settings.remember("recent", file.toString(), 12);
-                    settings.save();
-                    tell(read);
-                    after.forEach(one -> one.accept(tab));
+                (cancel, progress) -> {
+                    // All that asks the disk is done here: a network drive may not answer for long.
+                    Path real = Disk.real(file);
+                    for (int i = 0; i < theirs.size(); i++) {
+                        cancel.check();
+                        if (real.equals(Disk.real(theirs.get(i)))) {
+                            return new Opened(i, false, null, null); // open under another name
+                        }
+                    }
+                    if (Files.isDirectory(file)) {
+                        return new Opened(-1, true, null, null);
+                    }
+                    Disk.Stamp stamp = Disk.Stamp.of(file);
+                    return new Opened(-1, false, stamp, Disk.read(file, null, cancel, progress));
                 },
-                () -> opening.remove(real));
+                opened -> {
+                    opening.remove(file);
+                    if (opened.folder()) {
+                        say(text("open.folder", file));
+                    } else if (opened.read() == null) {
+                        EditorTab tab = open.get(opened.same());
+                        if (tabs.getTabs().contains(tab)) {
+                            goTo(tab, after);
+                        } else { // closed meanwhile
+                            after.forEach(one -> open(file, one));
+                            if (after.isEmpty()) {
+                                open(file, null);
+                            }
+                        }
+                    } else {
+                        TextFile read = opened.read();
+                        Document document = new Document(
+                                read, Language.of(file.getFileName().toString(), read.text().line(0)));
+                        document.file = file;
+                        document.stamp = opened.stamp();
+                        EditorTab tab = add(document, area(document));
+                        settings.remember("recent", file.toString(), 12);
+                        settings.save();
+                        tell(read);
+                        after.forEach(one -> one.accept(tab));
+                    }
+                },
+                () -> opening.remove(file));
+    }
+
+    private void goTo(EditorTab tab, List<Consumer<EditorTab>> then) {
+        tabs.getSelectionModel().select(tab);
+        then.forEach(one -> load(tab, one));
     }
 
     /** Says what is special about a text that was read. */
@@ -1406,18 +1435,26 @@ final class MainWindow {
         List<Consumer<EditorTab>> after = new ArrayList<>(List.of(then));
         tab.loading = after;
         Session.Entry entry = tab.waiting;
-        Disk.Stamp stamp = entry.file() == null ? Disk.Stamp.NONE : Disk.Stamp.of(entry.file());
-        // Another program may have written the file anew, in its own way; unless it was chosen.
-        Encoding encoding = stamp.equals(entry.stamp()) || entry.chosen() ? entry.encoding() : null;
+        record Loaded(TextFile read, Disk.Stamp stamp) {}
         work.run(
                 text("busy.open", entry.title()),
-                (cancel, progress) ->
-                        entry.kept() == null
-                                ? Disk.read(entry.file(), encoding, cancel, progress)
-                                : Disk.read(
-                                        Session.keptFile(settings.folder, entry.kept()), Encoding.UTF8,
-                                        cancel, progress),
-                read -> {
+                (cancel, progress) -> {
+                    Disk.Stamp stamp =
+                            entry.file() == null ? Disk.Stamp.NONE : Disk.Stamp.of(entry.file());
+                    // Another program may have written the file anew, in its own way; unless chosen.
+                    Encoding encoding =
+                            stamp.equals(entry.stamp()) || entry.chosen() ? entry.encoding() : null;
+                    return new Loaded(
+                            entry.kept() == null
+                                    ? Disk.read(entry.file(), encoding, cancel, progress)
+                                    : Disk.read(
+                                            Session.keptFile(settings.folder, entry.kept()),
+                                            Encoding.UTF8, cancel, progress),
+                            stamp);
+                },
+                loaded -> {
+                    TextFile read = loaded.read();
+                    Disk.Stamp stamp = loaded.stamp();
                     Document document = new Document(read, entry.language());
                     document.file = entry.file();
                     document.name = entry.title();
@@ -1479,16 +1516,21 @@ final class MainWindow {
             }
         }
         int line = tab.area().selected().line();
-        Disk.Stamp stamp = Disk.Stamp.of(document.file);
         // What was chosen once holds also when the file is read anew.
         Encoding in = encoding != null ? encoding : document.chosen;
+        Path file = document.file;
+        record Loaded(TextFile read, Disk.Stamp stamp) {}
         change(
                 tab, text("busy.open", document.title()),
-                (text, cancel, progress) -> Disk.read(document.file, in, cancel, progress),
-                read -> {
+                (text, cancel, progress) -> {
+                    Disk.Stamp stamp = Disk.Stamp.of(file);
+                    return new Loaded(Disk.read(file, in, cancel, progress), stamp);
+                },
+                loaded -> {
+                    TextFile read = loaded.read();
                     document.reset(read);
                     document.chosen = in;
-                    document.stamp = stamp;
+                    document.stamp = loaded.stamp();
                     document.seen = null;
                     tab.area().select(Document.at(Math.min(line, document.size() - 1), 0));
                     String special = special(read);
@@ -1586,7 +1628,8 @@ final class MainWindow {
         }
         Document document = tab.document();
         Path file = document.file;
-        if (file == null || elsewhere) {
+        boolean chose = file == null || elsewhere;
+        if (chose) {
             FileChooser chooser = new FileChooser();
             folderOf(tab, chooser);
             chooser.setInitialFileName(file == null ? document.name + ".txt" : document.title());
@@ -1595,42 +1638,76 @@ final class MainWindow {
                 return;
             }
             file = chosen.toPath().toAbsolutePath().normalize();
-            if (!mayTake(tab, file)) {
-                return;
-            }
         }
-        // Also when chosen again under its own name, or one spelt otherwise on a Mac.
-        boolean same = document.file != null && Disk.real(file).equals(Disk.real(document.file));
-        if (same && Files.exists(file) && !document.stamp.equals(Disk.Stamp.of(file))) {
+        Path target = file;
+        Path own = document.file;
+        Disk.Stamp known = document.stamp;
+        Taken taken = Taken.of(document); // what is written is what there was when it was asked for
+        List<EditorTab> others = chose
+                ? editorTabs().stream().filter(one -> one != tab && one.file() != null).toList()
+                : List.of();
+        List<Path> theirs = others.stream().map(EditorTab::file).toList();
+        record Looked(EditorTab other, boolean same, boolean changed) {}
+        work.run(
+                text("busy.save", target.getFileName()),
+                (cancel, progress) -> {
+                    // What the disk is asked comes first, here: a network drive may not answer soon.
+                    Path real = Disk.real(target);
+                    EditorTab other = null;
+                    for (int i = 0; i < theirs.size() && other == null; i++) {
+                        other = real.equals(Disk.real(theirs.get(i))) ? others.get(i) : null;
+                    }
+                    // Also when chosen again under its own name, or one spelt otherwise on a Mac.
+                    boolean same = own != null && real.equals(Disk.real(own));
+                    boolean changed =
+                            same && Files.exists(target) && !known.equals(Disk.Stamp.of(target));
+                    return new Looked(other, same, changed);
+                },
+                looked -> {
+                    if (tabs.getTabs().contains(tab) && !tab.area().isEditable()) {
+                        say(text("busy"));
+                    } else if (tabs.getTabs().contains(tab)
+                            && mayTake(tab, target, looked.other())
+                            && askBeforeSaving(document, looked.same(), looked.changed())) {
+                        save(tab, target, false, then, taken);
+                    }
+                });
+    }
+
+    /** The text as it was, with what it is to be written in. */
+    private record Taken(Snapshot text, long state, Encoding encoding, Eol eol, boolean mixed) {
+        static Taken of(Document document) {
+            return new Taken(
+                    document.snapshot(), document.state(), document.encoding, document.eol,
+                    document.mixed);
+        }
+    }
+
+    private boolean askBeforeSaving(Document document, boolean same, boolean changed) {
+        if (changed) {
             ButtonType over = choice("save.over", ButtonBar.ButtonData.OK_DONE);
             if (ask(Alert.AlertType.WARNING, text("save.changedOutside", document.title()), over,
                             ButtonType.CANCEL)
                     != over) {
-                return;
+                return false;
             }
         }
         if (!document.exact && same) {
             ButtonType anyway = choice("save.inexactYes", ButtonBar.ButtonData.OK_DONE);
-            if (ask(Alert.AlertType.WARNING,
+            return ask(Alert.AlertType.WARNING,
                             text("save.inexact", document.title(), document.savedEncoding().label()),
                             anyway, ButtonType.CANCEL)
-                    != anyway) {
-                return;
-            }
+                    == anyway;
         }
-        save(tab, file, false, then);
+        return true;
     }
 
     /**
-     * Whether {@code tab} may be saved as {@code file}. If another tab has that file, it is closed
+     * Whether {@code tab} may be saved as {@code file}. If {@code other} has that file, it is closed
      * first, asking as usual if it has unsaved changes: else the two would overwrite each other.
      */
-    boolean mayTake(EditorTab tab, Path file) {
-        Path real = Disk.real(file);
-        EditorTab other = editorTabs().stream()
-                .filter(one -> one != tab && one.file() != null && real.equals(Disk.real(one.file())))
-                .findFirst().orElse(null);
-        if (other == null) {
+    private boolean mayTake(EditorTab tab, Path file, EditorTab other) {
+        if (other == null || !tabs.getTabs().contains(other)) {
             return true;
         }
         ButtonType replace = choice("save.closeOther", ButtonBar.ButtonData.OK_DONE);
@@ -1648,12 +1725,16 @@ final class MainWindow {
     }
 
     private void save(EditorTab tab, Path file, boolean anyway, Runnable then) {
+        save(tab, file, anyway, then, Taken.of(tab.document()));
+    }
+
+    private void save(EditorTab tab, Path file, boolean anyway, Runnable then, Taken taken) {
         Document document = tab.document();
-        Snapshot text = document.snapshot();
-        long state = document.state();
-        Encoding encoding = document.encoding;
-        Eol eol = document.eol;
-        boolean mixed = document.mixed;
+        Snapshot text = taken.text();
+        long state = taken.state();
+        Encoding encoding = taken.encoding();
+        Eol eol = taken.eol();
+        boolean mixed = taken.mixed();
         work.run(
                 text("busy.save", file.getFileName()),
                 (cancel, progress) -> {

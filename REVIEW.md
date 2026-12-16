@@ -34,11 +34,11 @@ Status: **open**, **fixed** (with a test), **kept** (on purpose, with the reason
 | 17 | Save As onto the file's own name skips the question about changes outside; on macOS another spelling of the name skips the encoding warning. | `MainWindow.save` | [A] | fixed |
 | 18 | Linux: saving loses access lists and the SELinux label. | `Disk.beside` | [A] | fixed, tried in a Linux VM: all extended attributes are copied through the C library, else the file is written into itself |
 | 19 | When the only file of the session is gone, the window has no tab. | `MainWindow.load` | [B] | fixed |
-| 20 | A network drive that cannot be reached stops the window: file calls on its thread. | `MainWindow.open`, `save`, `load` | [A] | open: every file call of opening, saving and looking for changes must leave the window\'s thread; a larger change of its own |
+| 20 | A network drive that cannot be reached stops the window: file calls on its thread. | `MainWindow.open`, `save`, `load` | [A] | fixed: opening, saving and the folder search ask the disk in the background; what is saved is the text as it was when saving was asked for |
 
 ## P3: small
 
-All fixed, with a test, but the last one.
+All fixed.
 
 - Search: `\x0D\x0A` becomes two line ends; the folder search leaves out symbolic links without saying so;
   the filter `*.java;*` searches only `.java`; the frame of the current match stays after changing tabs;
@@ -52,7 +52,9 @@ All fixed, with a test, but the last one.
   **fixed** (the hand-over without a test: it needs two processes)
 - Saving a large file on Windows and Linux copies it first; with little free space it is then written in
   place without a backup. **fixed**: only what is known about the file is copied, not its text.
-- Windows: names of files outside the code page may not arrive. **open**: to be tried on Windows.
+- Windows: names of files outside the code page may not arrive. **fixed**, tried in a Windows VM: Java reads
+  them in the code page, where 日本.txt becomes ??.txt; they are read again from the command line as
+  Windows keeps it.
 
 ## Kept
 

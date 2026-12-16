@@ -11,6 +11,6 @@ public final class Main {
     private Main() {}
 
     public static void main(String[] files) throws IOException {
-        App.run(files);
+        App.run(WindowsFiles.arguments(files));
     }
 }

@@ -9,6 +9,7 @@ import de.schliweb.notepadfx.core.Search;
 import de.schliweb.notepadfx.core.Search.Hit;
 import de.schliweb.notepadfx.core.Snapshot;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.PatternSyntaxException;
 import javafx.animation.PauseTransition;
@@ -981,6 +982,11 @@ final class FindPanel extends VBox {
                 window::showResults);
     }
 
+    private void noFolder() {
+        say(text("find.noFolder"), true);
+        folder.requestFocus();
+    }
+
     private void folder(Query.Ready query, boolean replacing) {
         Path start;
         try {
@@ -988,22 +994,44 @@ final class FindPanel extends VBox {
         } catch (java.nio.file.InvalidPathException e) {
             start = null;
         }
-        if (start == null || folder.getText().isBlank() || !java.nio.file.Files.isDirectory(start)) {
-            say(text("find.noFolder"), true);
-            folder.requestFocus();
+        if (start == null || folder.getText().isBlank()) {
+            noFolder();
             return;
         }
-        var search = new FolderSearch(start, filter.getText(), below.isSelected(), query);
+        Path where = start;
+        String patterns = filter.getText();
+        boolean deeper = below.isSelected();
+        record Open(Path file, EditorTab tab, Snapshot text) {}
+        List<Open> open = new ArrayList<>();
         for (EditorTab tab : window.editorTabs()) {
-            if (tab.file() != null && tab.document() != null) {
-                search.open(tab.file(), tab, tab.document().snapshot());
-            } else if (tab.file() != null) {
-                search.notReady(tab.file());
+            if (tab.file() != null) {
+                open.add(new Open(tab.file(), tab, tab.document() == null ? null : tab.document().snapshot()));
             }
         }
+        FolderSearch[] made = {null};
         window.work.run(
-                text("busy.folder"), search::find,
+                text("busy.folder"),
+                (cancel, progress) -> {
+                    // Asked here, not on the window's thread: the folder may be on a slow drive.
+                    if (!java.nio.file.Files.isDirectory(where)) {
+                        return null;
+                    }
+                    made[0] = new FolderSearch(where, patterns, deeper, query);
+                    for (Open one : open) {
+                        if (one.text() != null) {
+                            made[0].open(one.file(), one.tab(), one.text());
+                        } else {
+                            made[0].notReady(one.file());
+                        }
+                    }
+                    return made[0].find(cancel, progress);
+                },
                 found -> {
+                    if (found == null) {
+                        noFolder();
+                        return;
+                    }
+                    FolderSearch search = made[0];
                     window.showResults(found);
                     if (replacing && found.count() > 0) {
                         window.replaceInFiles(search, found, query);

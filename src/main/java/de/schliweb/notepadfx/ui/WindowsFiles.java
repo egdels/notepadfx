@@ -25,11 +25,17 @@ final class WindowsFiles {
     private static final MethodHandle OPEN;
     private static final MethodHandle INFO;
     private static final MethodHandle CLOSE;
+    private static final MethodHandle COMMAND_LINE;
+    private static final MethodHandle SPLIT;
+    private static final MethodHandle FREE;
 
     static {
         MethodHandle open = null;
         MethodHandle info = null;
         MethodHandle close = null;
+        MethodHandle commandLine = null;
+        MethodHandle split = null;
+        MethodHandle free = null;
         if (System.getProperty("os.name").startsWith("Windows")) {
             try {
                 Linker linker = Linker.nativeLinker();
@@ -42,6 +48,12 @@ final class WindowsFiles {
                         ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
                 close = handle(linker, kernel, "CloseHandle",
                         FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+                commandLine = handle(linker, kernel, "GetCommandLineW",
+                        FunctionDescriptor.of(ValueLayout.ADDRESS));
+                free = handle(linker, kernel, "LocalFree",
+                        FunctionDescriptor.of(ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+                split = handle(linker, shell(), "CommandLineToArgvW", FunctionDescriptor.of(
+                        ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
             } catch (RuntimeException | LinkageError e) {
                 System.err.println("Cannot ask Windows about files: " + e);
                 open = null;
@@ -50,6 +62,9 @@ final class WindowsFiles {
         OPEN = open;
         INFO = info;
         CLOSE = close;
+        COMMAND_LINE = commandLine;
+        SPLIT = split;
+        FREE = free;
     }
 
     private WindowsFiles() {}
@@ -57,6 +72,72 @@ final class WindowsFiles {
     @SuppressWarnings("restricted") // the system's own library
     private static SymbolLookup kernel() {
         return SymbolLookup.libraryLookup("kernel32", Arena.global());
+    }
+
+    @SuppressWarnings("restricted") // the system's own library
+    private static SymbolLookup shell() {
+        return SymbolLookup.libraryLookup("shell32", Arena.global());
+    }
+
+    /**
+     * The names of the files to open as they were given. Java reads them in the old code page of
+     * Windows, where a name such as 日本.txt becomes ??.txt: then they are read once more from the
+     * command line as Windows keeps it, whose last ones they are.
+     */
+    @SuppressWarnings("restricted") // what Windows hands back has a size Java cannot know
+    static String[] arguments(String[] given) {
+        if (SPLIT == null || java.util.Arrays.stream(given).noneMatch(one -> one.indexOf('?') >= 0)) {
+            return given;
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment line = (MemorySegment) COMMAND_LINE.invokeExact();
+            MemorySegment count = arena.allocate(ValueLayout.JAVA_INT);
+            MemorySegment all = (MemorySegment) SPLIT.invokeExact(line, count);
+            if (all.equals(MemorySegment.NULL)) {
+                return given;
+            }
+            try {
+                int size = count.get(ValueLayout.JAVA_INT, 0);
+                if (size < given.length) {
+                    return given;
+                }
+                all = all.reinterpret(size * ValueLayout.ADDRESS.byteSize());
+                String[] real = new String[given.length];
+                for (int i = 0; i < given.length; i++) {
+                    real[i] = all.getAtIndex(ValueLayout.ADDRESS, size - given.length + i)
+                            .reinterpret(Long.MAX_VALUE)
+                            .getString(0, java.nio.charset.StandardCharsets.UTF_16LE);
+                    if (!same(given[i], real[i])) {
+                        return given; // not the ones meant
+                    }
+                }
+                return real;
+            } finally {
+                MemorySegment unused = (MemorySegment) FREE.invokeExact(all);
+            }
+        } catch (Throwable e) {
+            System.err.println("Cannot read the command line: " + e);
+            return given;
+        }
+    }
+
+    /** Whether {@code given} is {@code real} with a ? for each character the code page has not. */
+    static boolean same(String given, String real) {
+        // A character outside the 16 bits may become one ? or two.
+        return same(given.codePoints().toArray(), real.codePoints().toArray())
+                || same(given.chars().toArray(), real.chars().toArray());
+    }
+
+    private static boolean same(int[] a, int[] b) {
+        if (a.length != b.length) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            if (a[i] != b[i] && a[i] != '?') {
+                return false;
+            }
+        }
+        return true;
     }
 
     @SuppressWarnings("restricted") // calls to the system that Java has no way for

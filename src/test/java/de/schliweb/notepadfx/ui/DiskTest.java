@@ -79,6 +79,18 @@ public class DiskTest {
         assertEquals("viel länger als alles vorher", Files.readString(other));
     }
 
+    /** Names Windows gives Java in its old code page, with a ? for what that has not. */
+    @Test
+    public void namesReadAgainAreTheOnesGiven() {
+        assertTrue(WindowsFiles.same("C:\\np\\??€.txt", "C:\\np\\日本€.txt"));
+        assertTrue(WindowsFiles.same("?.txt", "😀.txt"));
+        assertTrue(WindowsFiles.same("??.txt", "😀.txt"));
+        assertFalse(WindowsFiles.same("C:\\a?.txt", "C:\\b日.txt"));
+        assertFalse(WindowsFiles.same("?.txt", "日本.txt"));
+        String[] plain = {"a.txt"};
+        assertTrue(plain == WindowsFiles.arguments(plain)); // nothing to read again
+    }
+
     /** Linux keeps access lists in attributes Java does not read: they must stay all the same. */
     @Test
     public void accessListsStayOnLinux() throws Exception {
