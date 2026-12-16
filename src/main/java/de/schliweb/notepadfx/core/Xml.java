@@ -372,12 +372,13 @@ public final class Xml {
         String written = text.substring(name, i);
         String named = html ? written.toLowerCase(Locale.ROOT) : written;
         char quote = 0;
+        char last = 0; // the last character outside quotes that is no space
         for (; i < text.length(); i++) {
             char c = text.charAt(i);
             if (quote != 0) {
                 quote = c == quote ? 0 : quote;
-            } else if (c == '"' || c == '\'') {
-                quote = c;
+            } else if ((c == '"' || c == '\'') && last == '=') {
+                quote = c; // only a value starts with one: in title=it's it is a letter
             } else if (c == '<') {
                 break;
             } else if (c == '>') {
@@ -391,6 +392,9 @@ public final class Xml {
                                 ? Kind.CLOSE
                                 : empty ? Kind.EMPTY : Kind.OPEN;
                 return new Token(kind, from, at, named);
+            }
+            if (quote == 0 && !Character.isWhitespace(c)) {
+                last = c;
             }
         }
         throw wrong(FormatException.Reason.NOT_CLOSED, from, "<" + (close ? "/" : "") + written);

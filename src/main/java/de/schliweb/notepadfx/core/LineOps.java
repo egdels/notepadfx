@@ -90,7 +90,9 @@ public final class LineOps {
     private static final java.util.regex.Pattern NUMBER =
             java.util.regex.Pattern.compile(
                     "((?<![\\p{L}\\p{N}])[-+\u2212])?"
-                            + "(\\d{1,100}+(?:['\u2019\u00a0\u202f]\\d{3}(?!\\d))*+(?:[.,]\\d{1,100}+)*+)");
+                            + "((?:\\d{1,100}+(?:['\u2019\u00a0\u202f]\\d{3}(?!\\d))*+(?:[.,]\\d{1,100}+)*+"
+                            + "|(?<![\\p{L}\\p{N}.,])\\.\\d{1,100}+)" // .5
+                            + "(?:[eE][-+]?\\d{1,4}+(?![\\p{L}\\p{N}]))?)"); // 1e3
 
     /** The first number in a line as it stands there, without marks for thousands that are clear. */
     private static String numeral(String line) {
@@ -108,6 +110,13 @@ public final class LineOps {
      * thousands as well. Notes in {@code votes} whether it has a decimal point or comma.
      */
     private static java.math.BigDecimal number(String found, int[] votes) {
+        int power = Math.max(found.indexOf('e'), found.indexOf('E'));
+        if (power > 0) {
+            java.math.BigDecimal before = number(found.substring(0, power), votes);
+            return before == null
+                    ? null
+                    : before.scaleByPowerOfTen(Integer.parseInt(found.substring(power + 1)));
+        }
         int first = first(found, 0);
         if (first < 0) {
             return new java.math.BigDecimal(found);
@@ -118,7 +127,7 @@ public final class LineOps {
         int length = found.length();
         int before = first - (found.startsWith("-") ? 1 : 0);
         if (next < 0) {
-            if (length - first == 4 && before <= 3 && found.charAt(first - before) != '0') {
+            if (length - first == 4 && before > 0 && before <= 3 && found.charAt(first - before) != '0') {
                 return null;
             }
             votes[sign == '.' ? 0 : 1]++;

@@ -26,6 +26,8 @@ public class CoreTest {
         java.util.Locale.setDefault(java.util.Locale.GERMANY);
         assertEquals("a\nÄ\nb\nB\nz", lines(LineOps.SORT_WORDS, "z\nB\nÄ\nb\na"));
         assertEquals("x\na -3\na 2\nb 10", lines(LineOps.SORT_NUMBERS, "b 10\nx\na 2\na -3"));
+        assertEquals(".25\n.5\n2\n1e3\n1.5E4", lines(LineOps.SORT_NUMBERS, "1e3\n.5\n1.5E4\n2\n.25"));
+        assertEquals("-.5\n.500\n3em", lines(LineOps.SORT_NUMBERS, "3em\n.500\n-.5"));
         assertEquals("c\nb\na", lines(LineOps.REVERSE, "a\nb\nc"));
         assertEquals("a\nb", lines(LineOps.UNIQUE, "a\nb\na\nb\na"));
         assertEquals("a\nb\na", lines(LineOps.UNIQUE_NEIGHBOURS, "a\na\nb\na"));
@@ -265,6 +267,13 @@ public class CoreTest {
         assertEquals("a <b>b</b> c", html("a <b>b</b> c", "  "));
         assertEquals(FormatException.Reason.WRONG_END,
                 org.junit.Assert.assertThrows(FormatException.class, () -> html("<div><b>a</div>", "")).reason);
+        // A quote within a value without quotes is a letter of it.
+        assertEquals("<p><a title=it's>x</a> y</p>", html("<p><a title=it's>x</a> y</p>", null));
+        assertEquals("<a title='it\"s'>x</a>", html("<a title = 'it\"s'>x</a>", null).replace(" = ", "="));
+        assertEquals(FormatException.Reason.NUMBER,
+                org.junit.Assert.assertThrows(FormatException.class, () -> json("[1-2]", "")).reason);
+        assertEquals(FormatException.Reason.NUMBER,
+                org.junit.Assert.assertThrows(FormatException.class, () -> json("1-2", "")).reason);
     }
 
     @Test

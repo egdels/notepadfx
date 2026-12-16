@@ -202,7 +202,8 @@ public final class Json {
             at += at < end && (bytes[at] == '+' || bytes[at] == '-') ? 1 : 0;
             right = digits() > 0;
         }
-        if (!right || at < end && isWord(bytes[at])) {
+        // 1-2 is one wrong number, not two values.
+        if (!right || at < end && (isWord(bytes[at]) || bytes[at] == '-' || bytes[at] == '+')) {
             at = start;
             throw wrong(FormatException.Reason.NUMBER);
         }

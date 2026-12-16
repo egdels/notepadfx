@@ -204,7 +204,7 @@ public enum Language {
                 // A name is at the start of a line, or within { } after a comma, and not endlessly long.
                 // What comes before it is part of the match, not of the name: looking back from every
                 // place of a long line would take a microsecond for each character.
-                return rules(
+                Lexer yaml = rules(
                         "(?<COMMENT>(?:^|(?<=\\s))#.*)|(?<META>^(?:---|\\.\\.\\.).*|[&*][\\w-]+|!!?\\w+)"
                                 + "|(?:^(?:[ ?-]{0,80}\\s)?|[{,]\\s{0,20}+)"
                                 + "(?<NAME>\"[^\"]{0,300}+\"|'[^']{0,300}+'|[^\\s#\"':{}\\[\\],&*!-][^#:]{0,300}?)"
@@ -212,6 +212,22 @@ public enum Language {
                                 + "|(?<STRING>\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+(?:\"|$)|'[^']*+(?:''[^']*+)*+')"
                                 + "|(?<KEYWORD>(?<=[\\s:,\\[])(?:true|false|null|yes|no|on|off|~)(?=\\s{0,20}(?:[,\\]}#]|$)))"
                                 + "|(?<NUMBER>(?<=[\\s:,\\[])-?\\d[\\d._]*+(?=\\s{0,20}(?:[,\\]}#]|$)))");
+                // After | or > the lines indented further are text. The state: 0, or 1 and the
+                // indent of the line with the |.
+                return (line, state, sink) -> {
+                    int indent = 0;
+                    while (indent < line.length() && line.charAt(indent) == ' ') {
+                        indent++;
+                    }
+                    if (state > 0 && (indent == line.length() || indent > state - 1)) {
+                        if (indent < line.length()) {
+                            sink.part(indent, line.length(), Kind.STRING);
+                        }
+                        return state;
+                    }
+                    yaml.line(line, 0, sink);
+                    return BLOCK.matcher(line).find() ? 1 + Math.min(indent, 120) : 0;
+                };
             }
             case "MARKDOWN" -> {
                 Lexer text = rules(
@@ -228,17 +244,31 @@ public enum Language {
                     }
                     boolean fence = marks >= 3 && (mark == '`' || mark == '~');
                     int now = fence ? marks + (mark == '~' ? 60 : 0) : 0;
-                    boolean end = fence && state > 0 && now / 60 == state / 60 && now >= state
+                    boolean fenced = state > 0 && state < AFTER_TEXT;
+                    boolean end = fence && fenced && now / 60 == state / 60 && now >= state
                             && start.substring(marks).isBlank();
-                    boolean begin = fence && state == 0
+                    boolean begin = fence && !fenced
                             && (mark == '~' || start.indexOf('`', marks) < 0);
-                    if (state > 0 || begin) {
+                    if (fenced || begin) {
                         if (!line.isEmpty()) {
                             sink.part(0, line.length(), Kind.STRING);
                         }
                         return end ? 0 : begin ? now : state;
                     }
-                    return text.line(line, 0, sink);
+                    if (start.isEmpty()) {
+                        return state == IN_LIST ? IN_LIST : 0;
+                    }
+                    // Indented by four, after an empty line or more such code, is code; in a list
+                    // it is what the item says further.
+                    boolean indented = line.startsWith("    ") || line.startsWith("\t");
+                    if (indented && (state == 0 || state == CODE)) {
+                        sink.part(0, line.length(), Kind.STRING);
+                        return CODE;
+                    }
+                    text.line(line, 0, sink);
+                    return mark == '#' ? 0
+                            : ITEM.matcher(start).lookingAt() || indented && state == IN_LIST ? IN_LIST
+                            : AFTER_TEXT;
                 };
             }
             default -> {
@@ -247,6 +277,16 @@ public enum Language {
         }
         return code;
     }
+
+    /** Markdown, besides 0 and fences: after a line of text, within indented code, within a list. */
+    private static final int AFTER_TEXT = 120;
+    private static final int CODE = 121;
+    private static final int IN_LIST = 122;
+    private static final Pattern ITEM = Pattern.compile("(?:[-*+]|\\d{1,9}[.)])\\s");
+
+    /** A YAML line after which comes a block of text: key: |, - >-, and the like. */
+    private static final Pattern BLOCK =
+            Pattern.compile("(?:^|[:\\-]\\s)\\s*+[|>][-+]?\\d?\\s*+(?:#.*)?$");
 
     /**
      * A lexer for lines that stand for themselves: the groups are named like the kinds, and what they
@@ -437,7 +477,9 @@ public enum Language {
 
         private static final Pattern PART =
                 Pattern.compile(
-                        "(?<open>/\\*)|(?<line>(?<![:\\w])//.*)|(?<string>\"[^\"]*\"|'[^']*')"
+                        // url(//host/x) is no comment: the address is taken as a whole.
+                        "(?<url>(?<![\\w-])url\\(\\s*+[^)\"'\\s]++\\s*+\\))"
+                                + "|(?<open>/\\*)|(?<line>(?<![:\\w])//.*)|(?<string>\"[^\"]*\"|'[^']*')"
                                 + "|(?<in>\\{)|(?<out>\\})|(?<meta>@[\\w-]+|--[\\w-]+|\\$[\\w-]+)"
                                 + "|(?<color>#[0-9a-fA-F]{3,8}\\b)"
                                 + "|(?<number>(?<![\\w-])-?\\.?\\d[\\d.]*(?:%|[a-z]+)?)"
@@ -475,7 +517,7 @@ public enum Language {
                     depth = Math.max(0, depth - 1);
                 } else if (match.group("line") != null) {
                     kind = Kind.COMMENT;
-                } else if (match.group("string") != null) {
+                } else if (match.group("string") != null || match.group("url") != null) {
                     kind = Kind.STRING;
                 } else if (match.group("meta") != null) {
                     kind = Kind.META;

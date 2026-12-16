@@ -44,6 +44,16 @@ public class LanguageTest {
         assertEquals("M[<<PY]S[if x:]S[    pass]S[PY]K[echo]",
                 parts(Language.SHELL, "python3 - <<PY\nif x:\n    pass\nPY\necho"));
         assertEquals("H[# T]S[```]S[# x]S[```]", parts(Language.MARKDOWN, "# T\n```\n# x\n```"));
+        // Code indented by four, but not the lines that go on a paragraph or a list item.
+        assertEquals("S[    # x]S[    *y*]", parts(Language.MARKDOWN, "a\n\n    # x\n\n    *y*\nb"));
+        assertEquals("T[*y*]", parts(Language.MARKDOWN, "a\n    *y*"));
+        assertEquals("M[-]T[*y*]", parts(Language.MARKDOWN, "- a\n\n    *y*"));
+        // Text after | or >, as far as it is indented further.
+        assertEquals("N[k]S[a: b # no]S['x']N[next]K[true]",
+                parts(Language.YAML, "k: |-\n  a: b # no\n\n  'x'\nnext: true"));
+        assertEquals("N[k]N[x]", parts(Language.YAML, "k: a|b\nx: 1x"));
+        assertEquals("N[background]S[url(//x.org/a.png)]N[color]",
+                parts(Language.CSS, "p { background: url(//x.org/a.png); color: red }").replace("T[p]", ""));
     }
 
     @Test
@@ -100,7 +110,8 @@ public class LanguageTest {
         assertEquals("N[2]N[3]", parts(Language.JAVASCRIPT, "a / 2 / 3"));
         assertEquals(0, after(Language.SQL, "insert ('O\\'Reilly', 1)"));
         assertEquals(0, after(Language.SQL, "insert ('C:\\', 'x')"));
-        assertEquals(0, after(Language.MARKDOWN, "```code``` ist"));
+        // No block is open: the state only says that a line of text came last.
+        assertEquals(after(Language.MARKDOWN, "ist"), after(Language.MARKDOWN, "```code``` ist"));
         assertEquals(0, after(Language.MARKDOWN, "````\n```\n````"));
         assertEquals("S[```code```]H[# T]", parts(Language.MARKDOWN, "```code``` ist\n# T"));
     }
