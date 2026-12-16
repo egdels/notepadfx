@@ -79,6 +79,20 @@ public class DiskTest {
         assertEquals("viel länger als alles vorher", Files.readString(other));
     }
 
+    /** Linux keeps access lists in attributes Java does not read: they must stay all the same. */
+    @Test
+    public void accessListsStayOnLinux() throws Exception {
+        Assume.assumeTrue(System.getProperty("os.name").startsWith("Linux")
+                && Files.isExecutable(Path.of("/usr/bin/setfacl")));
+        Path file = Files.writeString(temporary.getRoot().toPath().resolve("acl.txt"), "alt");
+        run("setfacl", "-m", "u:nobody:rw", file.toString());
+        Object node = Files.getAttribute(file, "unix:ino");
+        write(file, "neu");
+        assertEquals("neu", Files.readString(file));
+        assertTrue(run("getfacl", "-c", file.toString()).contains("user:nobody:rw-"));
+        assertNotEquals("written beside it, not into it", node, Files.getAttribute(file, "unix:ino"));
+    }
+
     /** What macOS copies itself, the others do here: without the text, which may be large. */
     @Test
     public void attributesAreCopiedWithoutTheText() throws Exception {

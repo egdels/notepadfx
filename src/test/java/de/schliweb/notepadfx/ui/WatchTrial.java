@@ -29,6 +29,14 @@ public class WatchTrial extends Trial {
         return get(() -> window.current().watching != null);
     }
 
+    /**
+     * Until the first look at the file: what changes before is read anew as a whole, with its
+     * encoding found anew.
+     */
+    private void looked() {
+        until("looked at", () -> window.current().watching.next >= 0);
+    }
+
     private int caretLine() {
         return get(() -> area().selected().line());
     }
@@ -153,6 +161,7 @@ public class WatchTrial extends Trial {
         call("convert", tab, de.schliweb.notepadfx.core.Encoding.UTF16LE, de.schliweb.notepadfx.core.Eol.CRLF);
         assertEquals(Texts.text("watch.readOnly"), message());
         assertEquals(de.schliweb.notepadfx.core.Encoding.UTF8, get(() -> document().encoding));
+        looked();
         add(file, "hallo\n");
         until("grown", () -> text().equals("alt\nhallo\n"));
         assertTrue(get(() -> document().isSaved()));
@@ -163,8 +172,10 @@ public class WatchTrial extends Trial {
         Path file = file("d.log", "a\n".getBytes(StandardCharsets.UTF_8));
         open(file);
         menu("watch");
+        looked();
         Files.write(file, new byte[] {'b', (byte) 0xFF}, StandardOpenOption.APPEND);
-        until("grown", () -> text().startsWith("a\nb"));
+        // Both bytes, which Windows may let be read one by one.
+        until("grown", () -> text().equals("a\nb\uFFFD"));
         assertFalse(get(() -> document().exact));
     }
 }

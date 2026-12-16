@@ -67,6 +67,7 @@ final class CodeLexer implements Lexer {
             return END.matcher(end).matches() && here(end) == state ? 0 : state;
         }
         int after = 0; // the state after this line if nothing else goes over its end
+        int[] reckoned = {0, 0}; // up to where (( and )) were counted, and how many are open
         if (state == 1) {
             int end = line.indexOf(close);
             at = end < 0 ? length : end + close.length();
@@ -109,7 +110,7 @@ final class CodeLexer implements Lexer {
             }
             if (shell && c == '<') {
                 var here = HERE_STARTS.matcher(line).region(at, length);
-                if (!reckoning(line, at) && here.lookingAt()) {
+                if (!reckoning(line, at, reckoned) && here.lookingAt()) {
                     after = here(here.group(1));
                     at = here.end();
                     sink.part(from, at, Kind.META);
@@ -218,10 +219,15 @@ final class CodeLexer implements Lexer {
         return HERE + (capitals ? 0 : 34) + Math.floorMod(word.hashCode(), 34);
     }
 
-    /** Whether {@code at} is within (( )), where << shifts a number and starts no text. */
-    private static boolean reckoning(String line, int at) {
-        int open = 0;
-        for (int i = 0; i + 1 < at; i++) {
+    /**
+     * Whether {@code at} is within (( )), where << shifts a number and starts no text. Counts on from
+     * where it stopped the last time, kept in {@code reckoned}: from the start each time, a long line
+     * of < would take time with the square of its length.
+     */
+    private static boolean reckoning(String line, int at, int[] reckoned) {
+        int i = reckoned[0];
+        int open = reckoned[1];
+        for (; i + 1 < at; i++) {
             if (line.charAt(i) == '(' && line.charAt(i + 1) == '(') {
                 open++;
                 i++;
@@ -230,6 +236,8 @@ final class CodeLexer implements Lexer {
                 i++;
             }
         }
+        reckoned[0] = i;
+        reckoned[1] = open;
         return open > 0;
     }
 
