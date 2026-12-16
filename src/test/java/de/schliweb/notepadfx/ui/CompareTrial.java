@@ -214,4 +214,24 @@ public class CompareTrial extends Trial {
         }
         assertEquals(0, left);
     }
+
+    @Test
+    public void aWatchedSideTakesNothingOver() throws Exception {
+        rightFile = file("rechts.txt", "a\nb\n".getBytes("UTF-8"));
+        leftFile = file("links.txt", "a\nX\n".getBytes("UTF-8"));
+        open(rightFile);
+        menu("watch");
+        EditorTab watched = get(() -> window.current());
+        open(leftFile);
+        menu("compareTabs");
+        run(() -> {});
+        draw();
+        click("compare.toRight");
+        click("compare.toRight");
+        run(() -> {});
+        assertEquals(Texts.text("watch.readOnly"), message());
+        assertEquals("a\nb\n", get(() -> watched.document().snapshot().text()));
+        assertTrue(get(() -> watched.document().isSaved()));
+        run(() -> window.watch(watched, false));
+    }
 }

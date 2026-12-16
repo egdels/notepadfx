@@ -398,4 +398,31 @@ public class FindTrial extends Trial {
         counted("2 Treffer");
         assertEquals(new Hit(1, 0, 2, 3), get(() -> area().selected()));
     }
+
+    @Test
+    public void openingDoesNotWaitForARunawayExpression() {
+        set("a".repeat(40) + "\nABC");
+        run(() -> {
+            window.find().open(FindPanel.Scope.TEXT, false);
+            window.find().setMode(Mode.REGEX);
+            window.find().find.setText("(a+)+\\1x");
+            window.find().close();
+        });
+        select(0, 0, 0, 40);
+        long start = System.nanoTime();
+        run(() -> window.find().open(FindPanel.Scope.TEXT, false));
+        double seconds = (System.nanoTime() - start) / 1e9;
+        assertTrue(seconds + " s", seconds < limit(1));
+        // Not known to be a match, so the selection is what is searched for now.
+        assertEquals("a".repeat(40), get(() -> window.find().find.getText()));
+        // A match as the search sees it, here without regard to case, stays in the field.
+        run(() -> {
+            window.find().find.setText("abc");
+            window.find().close();
+        });
+        select(1, 0, 1, 3);
+        run(() -> window.find().open(FindPanel.Scope.TEXT, false));
+        assertEquals("abc", get(() -> window.find().find.getText()));
+        run(() -> window.find().close());
+    }
 }

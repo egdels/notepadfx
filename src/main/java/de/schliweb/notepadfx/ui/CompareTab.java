@@ -636,6 +636,10 @@ final class CompareTab extends Tab {
         if (at < 0 || !window.has(side.document) || side.document.busy) {
             return;
         }
+        if (window.watched(side.document)) {
+            window.say(Texts.text("watch.readOnly"));
+            return;
+        }
         if (left.text() != leftText || right.text() != rightText) {
             compare(true); // a text has changed since
             return;

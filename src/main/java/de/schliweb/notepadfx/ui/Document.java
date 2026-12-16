@@ -452,13 +452,18 @@ final class Document {
         settle.run();
         boolean wasExact = exact;
         boolean wasMixed = mixed;
+        boolean wasSaved = isSaved();
         boolean hadEnds = size() > 1;
         Store.Writer writer = store().new Writer();
         grown.writeTo(writer);
         put(size() - 1, 1, writer.finish());
         history.clear();
-        saved(history.state(), encoding, eol);
-        exact = wasExact && grown.done().exact();
+        if (wasSaved) {
+            saved(history.state(), encoding, eol);
+        } else {
+            neverSaved(); // what was changed here is still not in the file
+        }
+        exact = wasExact && grown.done().exact() && grown.rest().exact();
         mixed = wasMixed
                 || grown.done().mixed()
                 || grown.ended() && hadEnds && grown.done().eol() != eol;

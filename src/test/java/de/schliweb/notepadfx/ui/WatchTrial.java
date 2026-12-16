@@ -143,4 +143,28 @@ public class WatchTrial extends Trial {
         picture("watchingBig");
         assertTrue("the end is in sight", inSight(Texts.number(300_006L)));
     }
+
+    @Test
+    public void aWatchedTextIsNotConverted() throws Exception {
+        Path file = file("c.log", "alt\n".getBytes(StandardCharsets.UTF_8));
+        open(file);
+        menu("watch");
+        EditorTab tab = get(() -> window.current());
+        call("convert", tab, de.schliweb.notepadfx.core.Encoding.UTF16LE, de.schliweb.notepadfx.core.Eol.CRLF);
+        assertEquals(Texts.text("watch.readOnly"), message());
+        assertEquals(de.schliweb.notepadfx.core.Encoding.UTF8, get(() -> document().encoding));
+        add(file, "hallo\n");
+        until("grown", () -> text().equals("alt\nhallo\n"));
+        assertTrue(get(() -> document().isSaved()));
+    }
+
+    @Test
+    public void bytesAWatchedFileCannotHaveAreNoticedAlsoInItsLastLine() throws Exception {
+        Path file = file("d.log", "a\n".getBytes(StandardCharsets.UTF_8));
+        open(file);
+        menu("watch");
+        Files.write(file, new byte[] {'b', (byte) 0xFF}, StandardOpenOption.APPEND);
+        until("grown", () -> text().startsWith("a\nb"));
+        assertFalse(get(() -> document().exact));
+    }
 }

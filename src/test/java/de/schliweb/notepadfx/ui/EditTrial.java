@@ -86,6 +86,21 @@ public class EditTrial extends Trial {
         select(0, 3, 0, 15);
         menu("pretty");
         assertEquals(new Hit(0, 8, 0, 9), selected());
+        // Spaces selected around it stay, as everything else in the line.
+        set("12:01 INFO {\"x\":1} ende");
+        select(0, 10, 0, 20);
+        menu("minify");
+        assertEquals("12:01 INFO {\"x\":1} ende", text());
+        // In an HTML file a part with tags is HTML: the space between the words stays.
+        run(() -> document().setLanguage(Language.HTML));
+        set("<p>x <div><span>a</span> <span>b</span></div> <br></p>");
+        select(0, 5, 0, 46);
+        menu("minify");
+        assertEquals("<p>x <div><span>a</span> <span>b</span></div> <br></p>", text());
+        set("x <p>a<br>b</p>");
+        select(0, 2, 0, 15);
+        menu("pretty");
+        assertTrue(text(), text().startsWith("x <p>a<br>b</p>"));
     }
 
     @Test

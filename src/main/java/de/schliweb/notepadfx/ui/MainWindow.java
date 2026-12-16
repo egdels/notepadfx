@@ -579,10 +579,24 @@ final class MainWindow {
         for (Eol one : Eol.values()) {
             MenuItem item = new MenuItem(text("eol." + one));
             item.setOnAction(
-                    e -> ifCurrent(tab -> tab.document().setFormat(tab.document().encoding, one)));
+                    e -> ifCurrent(tab -> convert(tab, tab.document().encoding, one)));
             items.add(item);
         }
         return items;
+    }
+
+    /** Writes the text in another encoding or with other line ends from now on; not while watched. */
+    private void convert(EditorTab tab, Encoding encoding, Eol eol) {
+        if (tab.watching != null) {
+            say(text("watch.readOnly"));
+            return;
+        }
+        tab.document().setFormat(encoding, eol);
+    }
+
+    /** Whether the file of {@code document} is being watched: then its text is the file's. */
+    boolean watched(Document document) {
+        return editorTabs().stream().anyMatch(one -> one.watching != null && one.document() == document);
     }
 
     private List<MenuItem> encodingItems() {
@@ -606,7 +620,7 @@ final class MainWindow {
                                             if (menu == again) {
                                                 reload(tab, one, true);
                                             } else {
-                                                tab.document().setFormat(one, tab.document().eol);
+                                                convert(tab, one, tab.document().eol);
                                             }
                                         }));
                 menu.getItems().add(item);
@@ -2172,7 +2186,10 @@ final class MainWindow {
     /** Sets a part of a line anew, such as the JSON in a line of a log. */
     private void formatPart(EditorTab tab, Hit at, boolean pretty) {
         String part = tab.document().text(at).strip();
-        Language language = kind(Language.PLAIN, part.isEmpty() ? ' ' : part.charAt(0));
+        // In an HTML file a part with tags is HTML too: as XML, spaces between words would go.
+        Language language = part.startsWith("<") && tab.document().language() == Language.HTML
+                ? Language.HTML
+                : kind(Language.PLAIN, part.isEmpty() ? ' ' : part.charAt(0));
         if (language == null) {
             say(text("format.neither"));
             return;
@@ -2180,6 +2197,8 @@ final class MainWindow {
         formatting = tab;
         String indent = pretty ? settings.indent() : null;
         int before = tab.document().text(at).indexOf(part);
+        // Only the JSON or XML itself: what is around it in the line stays as it is.
+        Hit inner = new Hit(at.line(), at.column() + before, at.line(), at.column() + before + part.length());
         change(
                 tab, text("busy.format"),
                 (text, cancel, progress) -> {
@@ -2195,9 +2214,9 @@ final class MainWindow {
                 },
                 after -> {
                     tab.document().closeStep();
-                    var end = tab.document().replace(at, after);
+                    var end = tab.document().replace(inner, after);
                     tab.document().closeStep();
-                    tab.area().select(new Hit(at.line(), at.column(), end.index(), end.offset()));
+                    tab.area().select(new Hit(inner.line(), inner.column(), end.index(), end.offset()));
                     say(Texts.count("lines.done", end.index() - at.line() + 1L));
                 });
     }

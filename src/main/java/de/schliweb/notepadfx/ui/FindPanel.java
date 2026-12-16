@@ -476,12 +476,58 @@ final class FindPanel extends VBox {
         }
     }
 
+    /**
+     * Whether {@code text} is a match of what is in the field, as the search sees it. This runs on the
+     * window's thread, so an expression that would take long is given up: then it is no match.
+     */
     private boolean isMatch(String text) {
-        try {
-            return !find.getText().isEmpty() && text.length() < 1000
-                    && java.util.regex.Pattern.compile(find.getText()).matcher(text).matches();
-        } catch (PatternSyntaxException | StackOverflowError e) {
+        if (find.getText().isEmpty() || text.length() >= 1000) {
             return false;
+        }
+        try {
+            return query().ready().pattern().matcher(new Brief(text)).matches();
+        } catch (PatternSyntaxException | StackOverflowError | Brief.Enough e) {
+            return false;
+        }
+    }
+
+    /** A text that may be looked at only so often. */
+    private record Brief(String text, int[] reads) implements CharSequence {
+        private static final int MOST = 1_000_000;
+
+        private static final class Enough extends RuntimeException {
+            private static final long serialVersionUID = 1;
+
+            Enough() {
+                super(null, null, false, false);
+            }
+        }
+
+        Brief(String text) {
+            this(text, new int[1]);
+        }
+
+        @Override
+        public char charAt(int index) {
+            if (++reads[0] > MOST) {
+                throw new Enough();
+            }
+            return text.charAt(index);
+        }
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return text.substring(start, end);
+        }
+
+        @Override
+        public String toString() {
+            return text;
         }
     }
 
