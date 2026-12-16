@@ -31,6 +31,12 @@ public class Icon {
     }
 
     private static byte[] png(int size) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(image(size), "png", out);
+        return out.toByteArray();
+    }
+
+    private static BufferedImage image(int size) {
         BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = image.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -49,9 +55,7 @@ public class Icon {
         g.setStroke(new BasicStroke(4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g.draw(new Line2D.Double(64, 42, 64, 58));
         g.dispose();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(image, "png", out);
-        return out.toByteArray();
+        return image;
     }
 
     private static byte[] ico(int... sizes) throws IOException {
@@ -72,11 +76,13 @@ public class Icon {
         return out.toByteArray();
     }
 
+    /**
+     * The sizes as Apple's iconutil writes them. The two smallest are not PNG: the Finder shows a
+     * PNG in "icp4" and "icp5" as noise in its lists.
+     */
     private static byte[] icns() throws IOException {
         Map<String, Integer> kinds = new LinkedHashMap<>();
-        kinds.put("icp4", 16);
         kinds.put("ic11", 32);
-        kinds.put("icp5", 32);
         kinds.put("ic12", 64);
         kinds.put("ic07", 128);
         kinds.put("ic13", 256);
@@ -85,10 +91,29 @@ public class Icon {
         kinds.put("ic09", 512);
         kinds.put("ic10", 1024);
         ByteArrayOutputStream images = new ByteArrayOutputStream();
+        images.writeBytes(block("ic04", argb(16)));
+        images.writeBytes(block("ic05", argb(32)));
         for (Map.Entry<String, Integer> kind : kinds.entrySet()) {
             images.writeBytes(block(kind.getKey(), png(kind.getValue())));
         }
         return block("icns", images.toByteArray());
+    }
+
+    /** "ARGB", then alpha, red, green and blue of all pixels, each in runs of up to 128 bytes. */
+    private static byte[] argb(int size) {
+        int[] pixels = image(size).getRGB(0, 0, size, size, null, 0, size);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes("ARGB".getBytes(StandardCharsets.US_ASCII));
+        for (int shift = 24; shift >= 0; shift -= 8) {
+            for (int start = 0; start < pixels.length; start += 128) {
+                int count = Math.min(128, pixels.length - start);
+                out.write(count - 1); // a run of bytes as they are
+                for (int i = start; i < start + count; i++) {
+                    out.write(pixels[i] >>> shift & 0xFF);
+                }
+            }
+        }
+        return out.toByteArray();
     }
 
     private static byte[] block(String name, byte[] content) {
