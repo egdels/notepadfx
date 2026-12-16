@@ -841,7 +841,18 @@ final class MainWindow {
             alert.initOwner(stage);
         }
         alert.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
+        dress(alert);
         return alert.showAndWait().orElse(ButtonType.CANCEL);
+    }
+
+    /** Gives a dialog the window's look, dark as well. */
+    void dress(javafx.scene.control.Dialog<?> dialog) {
+        var pane = dialog.getDialogPane();
+        pane.getStylesheets().setAll(stage.getScene().getStylesheets());
+        if (!pane.getStyleClass().contains("window")) {
+            pane.getStyleClass().add("window");
+        }
+        pane.pseudoClassStateChanged(PseudoClass.getPseudoClass("dark"), isDark());
     }
 
     /** Which files a double click opens here. */
@@ -861,6 +872,7 @@ final class MainWindow {
                     if (stage.isShowing()) {
                         dialog.initOwner(stage);
                     }
+                    dress(dialog);
                     dialog.showAndWait().ifPresent(this::setFileTypes);
                 });
     }
@@ -1896,6 +1908,10 @@ final class MainWindow {
     }
 
     /** Nothing is asked: what is not saved is there again next time. */
+    boolean isQuitting() {
+        return quitting;
+    }
+
     void quit() {
         if (quitting) {
             return;
@@ -2281,6 +2297,7 @@ final class MainWindow {
                     ask.setTitle("NotepadFX");
                     ask.setHeaderText(null);
                     ask.setContentText(text("goTo.ask", Texts.number(tab.document().size())));
+                    dress(ask);
                     ask.showAndWait()
                             .ifPresent(
                                     entered -> {
@@ -2390,6 +2407,13 @@ final class MainWindow {
         add(tab);
     }
 
+    /** Reading the other text takes a while: one of the two may have been closed meanwhile. */
+    private void compareIfOpen(EditorTab tab, EditorTab other) {
+        if (tabs.getTabs().contains(tab) && tabs.getTabs().contains(other) && tab.document() != null) {
+            compare(side(tab), side(other));
+        }
+    }
+
     private static CompareTab.Side side(EditorTab tab) {
         return new CompareTab.Side(tab.document().title(), tab.document(), null);
     }
@@ -2403,7 +2427,7 @@ final class MainWindow {
                         return;
                     }
                     if (others.size() == 1) {
-                        load(others.getFirst(), other -> compare(side(tab), side(other)));
+                        load(others.getFirst(), other -> compareIfOpen(tab, other));
                         return;
                     }
                     ContextMenu choose = new ContextMenu();
@@ -2414,7 +2438,7 @@ final class MainWindow {
                         MenuItem item = new MenuItem(
                                 one.document() == null ? one.waiting.title() : one.document().title());
                         item.setMnemonicParsing(false);
-                        item.setOnAction(e -> load(one, other -> compare(side(tab), side(other))));
+                        item.setOnAction(e -> load(one, other -> compareIfOpen(tab, other)));
                         choose.getItems().add(item);
                     }
                     var at = tabs.localToScreen(40, 40);

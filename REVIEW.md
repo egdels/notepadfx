@@ -32,24 +32,27 @@ Status: **open**, **fixed** (with a test), **kept** (on purpose, with the reason
 | 15 | A U+FEFF at the start of a text is lost through the copies of unsaved texts. | `MainWindow` keeping, `TextFile.read` | [B] | fixed |
 | 16 | Big5: five characters count as read exactly but are written back differently. | `TextFile` | [B] | fixed |
 | 17 | Save As onto the file's own name skips the question about changes outside; on macOS another spelling of the name skips the encoding warning. | `MainWindow.save` | [A] | fixed |
-| 18 | Linux: saving loses access lists and the SELinux label. | `Disk.beside` | [A] | kept: Java cannot read or copy access lists and SELinux labels on Linux; that needs native calls or other programs |
+| 18 | Linux: saving loses access lists and the SELinux label. | `Disk.beside` | [A] | fixed, not tried on Linux: all extended attributes are copied through the C library, else the file is written into itself |
 | 19 | When the only file of the session is gone, the window has no tab. | `MainWindow.load` | [B] | fixed |
 | 20 | A network drive that cannot be reached stops the window: file calls on its thread. | `MainWindow.open`, `save`, `load` | [A] | open: every file call of opening, saving and looking for changes must leave the window\'s thread; a larger change of its own |
 
 ## P3: small
 
+All fixed, with a test, but the last one.
+
 - Search: `\x0D\x0A` becomes two line ends; the folder search leaves out symbolic links without saying so;
   the filter `*.java;*` searches only `.java`; the frame of the current match stays after changing tabs;
   replacing in several texts stops without a word when one is busy or watched, and open texts not loaded
-  yet are written on disk while their unsaved copy is not.
-- Number sort reads `.5` as 5 and `1e3` as 1.
-- JSON takes `1-2` as two values; `<a title=it's>` counts as not closed.
-- Highlighting: Markdown code indented by four spaces, YAML after `|`, CSS `url(//…)`.
+  yet are written on disk while their unsaved copy is not. **fixed**
+- Number sort reads `.5` as 5 and `1e3` as 1. **fixed**
+- JSON takes `1-2` as two values; `<a title=it's>` counts as not closed. **fixed**
+- Highlighting: Markdown code indented by four spaces, YAML after `|`, CSS `url(//…)`. **fixed**
 - Dialogs are light in the dark mode; Compare still opens after its tab was closed; a file handed over
   while the app quits opens at the next start; a dangling symbolic link becomes a file when saved.
+  **fixed** (the hand-over without a test: it needs two processes)
 - Saving a large file on Windows and Linux copies it first; with little free space it is then written in
-  place without a backup.
-- Windows: names of files outside the code page may not arrive (to be tried on Windows).
+  place without a backup. **fixed**: only what is known about the file is copied, not its text.
+- Windows: names of files outside the code page may not arrive. **open**: to be tried on Windows.
 
 ## Kept
 

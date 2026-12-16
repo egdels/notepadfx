@@ -41,15 +41,18 @@ public final class App extends Application {
                         settings.folder.resolve("lock"), StandardOpenOption.CREATE,
                         StandardOpenOption.WRITE);
         lock = lockFile.tryLock();
-        if (lock == null) {
-            handOver(files);
+        if (lock == null && handOver(files)) {
             return;
         }
         MacOpening.listen(); // before JavaFX starts, as the first files come at once
         launch(App.class, files);
     }
 
-    private static void handOver(String[] files) throws IOException {
+    /**
+     * Hands the files over. False if the app that ran has ended meanwhile, without taking them, as
+     * one that is quitting does: then this one runs, with {@link #lock}, and opens them itself.
+     */
+    private static boolean handOver(String[] files) throws IOException {
         Path folder = Files.createDirectories(settings.folder.resolve("open"));
         List<String> paths = new ArrayList<>();
         for (String file : files) {
@@ -57,13 +60,28 @@ public final class App extends Application {
         }
         Path part = Files.createTempFile(folder, "files", ".part");
         Files.write(part, paths);
-        Files.move(part, folder.resolve(System.nanoTime() + ".files"));
+        Path handed = folder.resolve(System.nanoTime() + ".files");
+        Files.move(part, handed);
+        for (int i = 0; i < 300 && Files.exists(handed); i++) { // half a minute at most
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return true;
+            }
+            lock = lockFile.tryLock();
+            if (lock != null) {
+                Files.deleteIfExists(handed); // opened here, and not once more at the next start
+                return false;
+            }
+        }
+        return true;
     }
 
     private void takeOver() {
         Path folder = settings.folder.resolve("open");
-        if (!Files.isDirectory(folder)) {
-            return;
+        if (!Files.isDirectory(folder) || window.isQuitting()) {
+            return; // what comes now is opened by the next start, which waits for this one to end
         }
         try (var all = Files.newDirectoryStream(folder, "*.files")) {
             for (Path one : all) {

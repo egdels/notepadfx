@@ -464,4 +464,19 @@ public class AppTrial extends Trial {
         System.out.println("ZEIT Speicher " + (Runtime.getRuntime().totalMemory()
                 - Runtime.getRuntime().freeMemory()) / 1_000_000 + " MB");
     }
+
+    @Test
+    public void dialogsLookAsTheWindowDoes() {
+        run(() -> {
+            var alert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
+            window.dress(alert);
+            var pane = alert.getDialogPane();
+            assertTrue(pane.getStyleClass().contains("window"));
+            assertEquals(window.stage.getScene().getStylesheets(), pane.getStylesheets());
+            boolean dark = window.stage.getScene().getRoot().getPseudoClassStates().stream()
+                    .anyMatch(one -> one.getPseudoClassName().equals("dark"));
+            assertEquals(dark, pane.getPseudoClassStates().stream()
+                    .anyMatch(one -> one.getPseudoClassName().equals("dark")));
+        });
+    }
 }

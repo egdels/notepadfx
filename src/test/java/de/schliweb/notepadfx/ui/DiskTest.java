@@ -79,6 +79,40 @@ public class DiskTest {
         assertEquals("viel länger als alles vorher", Files.readString(other));
     }
 
+    /** What macOS copies itself, the others do here: without the text, which may be large. */
+    @Test
+    public void attributesAreCopiedWithoutTheText() throws Exception {
+        Path from = Files.writeString(temporary.getRoot().toPath().resolve("von.txt"), "x".repeat(10_000));
+        Files.getFileAttributeView(from, UserDefinedFileAttributeView.class)
+                .write("merkmal", java.nio.ByteBuffer.wrap("rot".getBytes()));
+        Path to = Files.createFile(temporary.getRoot().toPath().resolve("nach.txt"));
+        assertTrue(Disk.copyAttributes(from, to));
+        assertEquals(0, Files.size(to));
+        var view = Files.getFileAttributeView(to, UserDefinedFileAttributeView.class);
+        java.nio.ByteBuffer value = java.nio.ByteBuffer.allocate(view.size("merkmal"));
+        view.read("merkmal", value);
+        assertEquals("rot", new String(value.array()));
+    }
+
+    @Test
+    public void aLinkStaysALinkAlsoWithoutItsFile() throws Exception {
+        Path folder = temporary.getRoot().toPath();
+        Path link;
+        try {
+            link = Files.createSymbolicLink(folder.resolve("l.txt"), Path.of("sub/ziel.txt"));
+        } catch (UnsupportedOperationException | IOException e) {
+            Assume.assumeNoException(e); // Windows without the right to make links
+            return;
+        }
+        Files.createDirectories(folder.resolve("sub"));
+        write(link, "neu");
+        assertTrue(Files.isSymbolicLink(link));
+        assertEquals("neu", Files.readString(folder.resolve("sub/ziel.txt")));
+        write(link, "wieder");
+        assertTrue(Files.isSymbolicLink(link));
+        assertEquals("wieder", Files.readString(folder.resolve("sub/ziel.txt")));
+    }
+
     /** On a disk of its own with hardly any room, which needs a program of macOS. */
     @Test
     public void fullDiskLeavesTheOldText() throws Exception {

@@ -20,13 +20,17 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.DosFileAttributeView;
+import java.nio.file.attribute.DosFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserDefinedFileAttributeView;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -100,7 +104,12 @@ final class Disk {
             Path file, Snapshot text, Encoding encoding, Eol eol, boolean anyway, Cancel cancel,
             TextFile.Progress progress)
             throws IOException {
-        Path target = Files.exists(file) ? file.toRealPath() : file.toAbsolutePath();
+        Path target = file.toAbsolutePath();
+        // A link stays a link, also one whose file is not there yet: that file is written.
+        for (int i = 0; i < 40 && Files.isSymbolicLink(target); i++) {
+            target = target.resolveSibling(Files.readSymbolicLink(target)).normalize();
+        }
+        target = Files.exists(target) ? target.toRealPath() : target;
         if (!encoding.isUtf8() && !anyway) {
             // So that a character missing in the encoding is noticed before anything is written.
             TextFile.write(
@@ -251,9 +260,7 @@ final class Disk {
                 fits = WindowsFiles.links(target) <= 1; // 0: cannot be told, which is rare
             }
             if (fits && !MacFiles.copyAttributes(target, part)) {
-                Files.copy(
-                        target, part, StandardCopyOption.REPLACE_EXISTING,
-                        StandardCopyOption.COPY_ATTRIBUTES);
+                fits = copyAttributes(target, part);
             }
             if (fits && old != null) {
                 var view = Files.getFileAttributeView(part, PosixFileAttributeView.class);
@@ -270,6 +277,38 @@ final class Disk {
         }
         delete(part);
         return null;
+    }
+
+    /**
+     * What else the system knows about a file, without its text: copying the file and then emptying
+     * it would take long for a large one, and twice its room on the disk. False if not all of it
+     * could be copied.
+     */
+    static boolean copyAttributes(Path from, Path to) throws IOException {
+        if (!LinuxFiles.copyAttributes(from, to)) {
+            return false;
+        }
+        var user = Files.getFileAttributeView(from, UserDefinedFileAttributeView.class);
+        if (user != null) {
+            var into = Files.getFileAttributeView(to, UserDefinedFileAttributeView.class);
+            for (String name : user.list()) {
+                ByteBuffer value = ByteBuffer.allocate(user.size(name));
+                user.read(name, value);
+                into.write(name, value.flip());
+            }
+        }
+        if (!POSIX) {
+            DosFileAttributes dos = Files.readAttributes(from, DosFileAttributes.class);
+            var view = Files.getFileAttributeView(to, DosFileAttributeView.class);
+            view.setHidden(dos.isHidden());
+            view.setSystem(dos.isSystem());
+            view.setArchive(dos.isArchive());
+            var acl = Files.getFileAttributeView(from, AclFileAttributeView.class);
+            if (acl != null) {
+                Files.getFileAttributeView(to, AclFileAttributeView.class).setAcl(acl.getAcl());
+            }
+        }
+        return true;
     }
 
     private static void keepCreation(Path target, Path part) {
