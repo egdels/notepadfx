@@ -37,7 +37,11 @@ final class FolderSearch {
         this.below = below;
         this.query = query;
         for (String one : filter.split("[;,\\s]+")) {
-            if (!one.isEmpty() && !one.equals("*") && !one.equals("*.*")) {
+            if (one.equals("*") || one.equals("*.*")) {
+                wanted.clear(); // every file, whatever else is said
+                break;
+            }
+            if (!one.isEmpty()) {
                 try {
                     wanted.add(FileSystems.getDefault().getPathMatcher("glob:" + one));
                 } catch (IllegalArgumentException e) {
@@ -51,8 +55,17 @@ final class FolderSearch {
         open.put(Disk.real(file), new Open(tab, text));
     }
 
+    /** Open, but its text is not there yet: it is left out, as its unsaved changes are not known. */
+    void notReady(Path file) {
+        open.put(Disk.real(file), new Open(null, null));
+    }
+
+    /** Links to files, which are not searched: they are said to be left out. */
+    private final List<Path> links = new ArrayList<>();
+
     private List<Path> files(Cancel cancel) throws IOException {
         List<Path> files = new ArrayList<>();
+        links.clear();
         Files.walkFileTree(
                 folder,
                 new SimpleFileVisitor<>() {
@@ -69,10 +82,10 @@ final class FolderSearch {
 
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes a) {
-                        if (a.isRegularFile()
+                        if ((a.isRegularFile() || a.isSymbolicLink())
                                 && (wanted.isEmpty()
                                         || wanted.stream().anyMatch(w -> w.matches(file.getFileName())))) {
-                            files.add(file);
+                            (a.isSymbolicLink() ? links : files).add(file);
                         }
                         return FileVisitResult.CONTINUE;
                     }
@@ -90,11 +103,17 @@ final class FolderSearch {
         Results.Collector all = new Results.Collector();
         found.clear();
         List<Path> files = files(cancel);
+        links.sort(null);
+        all.skipped.addAll(links);
         for (int i = 0; i < files.size(); i++) {
             cancel.check();
             progress.at((double) i / files.size());
             Path file = files.get(i);
             Open tab = open.get(file); // the folder's true name came first, so this is the true one
+            if (tab != null && tab.text == null) {
+                all.skipped.add(file);
+                continue;
+            }
             try {
                 Snapshot text;
                 if (tab != null) {

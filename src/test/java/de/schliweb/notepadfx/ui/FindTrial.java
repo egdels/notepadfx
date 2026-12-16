@@ -477,4 +477,15 @@ public class FindTrial extends Trial {
         assertEquals("hallo", text());
         assertEquals("abc", get(() -> window.find().find.getText()));
     }
+
+    @Test
+    public void theFrameOfTheCurrentMatchStaysWithTheSearch() {
+        set("foo foo");
+        open(FindPanel.Scope.TEXT, "foo", "");
+        counted(Texts.text("find.number", 1, 2));
+        Document first = document();
+        assertNotNull(get(() -> first.painter.current()));
+        menu("new");
+        assertNull(get(() -> first.painter.current()));
+    }
 }

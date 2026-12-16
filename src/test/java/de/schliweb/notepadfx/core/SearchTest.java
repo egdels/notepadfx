@@ -76,6 +76,14 @@ public class SearchTest {
         assertEquals("a$1b", replace("a.*b", Mode.PLAIN, ".*", "$1"));
         assertEquals("a\\nb", replace("axb", Mode.PLAIN, "x", "\\n"));
         assertEquals("a\tb", replace("a\nb", Mode.ESCAPED, "\\r\\n", "\\t"));
+        // However written, \r\n is one line end, and \r alone one too.
+        assertEquals("a\nb", replace("a,b", Mode.ESCAPED, ",", "\\x0D\\x0A"));
+        assertEquals("a\nb", replace("a,b", Mode.ESCAPED, ",", "\\r\\u000a"));
+        assertEquals("a\nb", replace("a,b", Mode.REGEX, ",", "\\x0D\\x0A"));
+        assertEquals("a\nb", replace("a,b", Mode.REGEX, ",", "\\x{D}\\n"));
+        assertEquals("a\n\nb", replace("a,b", Mode.REGEX, ",", "\\r\\r"));
+        assertEquals("a\nb", replace("a,b", Mode.REGEX, ",", "\\r"));
+        assertEquals("x", replace("a\nb", Mode.ESCAPED, "a\\x0D\\x0Ab", "x"));
         assertEquals("a\nb", replace("a;b", Mode.ESCAPED, "\\x3B", "\\n"));
         var words = new Query(Mode.PLAIN, "über", "x", false, true, false);
         assertEquals("x überall x", replace("Über überall ÜBER", words));

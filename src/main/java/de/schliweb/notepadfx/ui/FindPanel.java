@@ -911,6 +911,7 @@ final class FindPanel extends VBox {
             replaceIn(tabs, query, at + 1, before, true);
             return;
         }
+        boolean[] went = {false};
         Hit range = range(tab);
         boolean selection = scope() == Scope.SELECTION;
         window.change(
@@ -927,7 +928,13 @@ final class FindPanel extends VBox {
                             tab.area().select(Document.at(Math.min(line, document.size() - 1), 0));
                         }
                     }
+                    went[0] = true;
                     replaceIn(tabs, query, at + 1, before + done.count(), skipped);
+                },
+                () -> {
+                    if (!went[0]) { // cancelled, failed, or changed meanwhile: said what was done
+                        replaceIn(tabs, query, tabs.size(), before, true);
+                    }
                 });
     }
 
@@ -987,9 +994,11 @@ final class FindPanel extends VBox {
             return;
         }
         var search = new FolderSearch(start, filter.getText(), below.isSelected(), query);
-        for (EditorTab tab : window.loadedTabs()) {
-            if (tab.file() != null) {
+        for (EditorTab tab : window.editorTabs()) {
+            if (tab.file() != null && tab.document() != null) {
                 search.open(tab.file(), tab, tab.document().snapshot());
+            } else if (tab.file() != null) {
+                search.notReady(tab.file());
             }
         }
         window.work.run(

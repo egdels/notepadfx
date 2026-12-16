@@ -84,12 +84,7 @@ public final class Replacement {
                 i++;
                 switch (next) {
                     case 'n' -> text.append('\n');
-                    case 'r' -> {
-                        text.append('\n');
-                        if (source.startsWith("\\n", i + 1)) {
-                            i += 2;
-                        }
-                    }
+                    case 'r' -> text.append('\r');
                     case 't' -> text.append('\t');
                     case 'U', 'L', 'E', 'u', 'l' -> add(parts, text, new Case(next));
                     case 'x' -> {
@@ -100,7 +95,7 @@ public final class Replacement {
                         if (!Character.isValidCodePoint(code)) {
                             throw new PatternSyntaxException("\\x41 or \\x{20AC}", source, i);
                         }
-                        text.appendCodePoint(code == '\r' ? '\n' : code);
+                        text.appendCodePoint(code);
                         i = end > 0 ? end : i + 2;
                     }
                     default -> text.append(next);
@@ -113,7 +108,7 @@ public final class Replacement {
 
     private static void add(List<Part> parts, StringBuilder text, Part next) {
         if (!text.isEmpty()) {
-            parts.add(new Text(text.toString()));
+            parts.add(new Text(Query.lineEnds(text.toString())));
             text.setLength(0);
         }
         if (next != null) {

@@ -114,6 +114,25 @@ public class AppTrial extends Trial {
         assertEquals(3, search.find(cancel, share -> {}).count());
         assertEquals(3, search.replace(cancel, share -> {}).count());
         assertArrayEquals("Grüße\r\nneu\r\n".getBytes("windows-1252"), Files.readAllBytes(sub.resolve("a.txt")));
+        // A * among the patterns takes every file; a link is not searched, and that is said.
+        Path folder = Files.createDirectories(temporary.getRoot().toPath().resolve("gemischt"));
+        Files.writeString(folder.resolve("A.java"), "alt");
+        Files.writeString(folder.resolve("b.md"), "alt");
+        boolean links = true;
+        try {
+            Files.createSymbolicLink(folder.resolve("l.md"), folder.resolve("b.md"));
+        } catch (UnsupportedOperationException | java.io.IOException e) {
+            links = false; // Windows without the right to make links
+        }
+        var results = new FolderSearch(folder, "*.java;*", true, query).find(cancel, share -> {});
+        assertEquals(2, results.count());
+        assertEquals(links ? 1 : 0, results.skipped.size());
+        // An open text not read yet may have unsaved changes: its file is left alone.
+        var waiting = new FolderSearch(folder, "*.java", true, query);
+        waiting.notReady(folder.resolve("A.java"));
+        assertEquals(0, waiting.find(cancel, share -> {}).count());
+        assertEquals(0, waiting.replace(cancel, share -> {}).count());
+        assertEquals("alt", Files.readString(folder.resolve("A.java")));
     }
 
     @Test

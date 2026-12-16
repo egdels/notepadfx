@@ -191,6 +191,7 @@ final class MainWindow {
                         (o, was, now) -> {
                             if (was instanceof EditorTab tab && tab.document() != null) {
                                 tab.document().painter.mark(null, List.of());
+                                tab.document().painter.current(null);
                             }
                             say("");
                             if (now instanceof CompareTab compare) {
@@ -665,7 +666,7 @@ final class MainWindow {
         return false;
     }
 
-    private List<EditorTab> editorTabs() {
+    List<EditorTab> editorTabs() {
         return tabs.getTabs().stream()
                 .filter(EditorTab.class::isInstance)
                 .map(EditorTab.class::cast)
@@ -1960,6 +1961,12 @@ final class MainWindow {
 
     /** Works on a text in the background; meanwhile it cannot be changed. */
     <T> void change(EditorTab tab, String what, Change<T> change, Consumer<T> done) {
+        change(tab, what, change, done, () -> {});
+    }
+
+    /** {@code after} runs at the end in any case, also when the change was not made. */
+    <T> void change(
+            EditorTab tab, String what, Change<T> change, Consumer<T> done, Runnable after) {
         if (tab.watching != null) {
             say(text("watch.readOnly"));
             return;
@@ -1985,6 +1992,7 @@ final class MainWindow {
                 () -> {
                     tab.area().setEditable(true);
                     tab.document().busy = false;
+                    after.run();
                 });
     }
 

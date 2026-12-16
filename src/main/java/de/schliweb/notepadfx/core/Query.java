@@ -202,12 +202,7 @@ public record Query(
             char next = text.charAt(++i);
             switch (next) {
                 case 'n' -> out.append('\n');
-                case 'r' -> {
-                    out.append('\n');
-                    if (text.startsWith("\\n", i + 1)) {
-                        i += 2;
-                    }
-                }
+                case 'r' -> out.append('\r');
                 case 't' -> out.append('\t');
                 case '0' -> out.append('\0');
                 case '\\' -> out.append('\\');
@@ -217,14 +212,19 @@ public record Query(
                     if (code < 0) {
                         out.append(c).append(next);
                     } else {
-                        out.append(code == '\r' ? '\n' : (char) code);
+                        out.append((char) code);
                         i += digits;
                     }
                 }
                 default -> out.append(c).append(next);
             }
         }
-        return out.toString();
+        return lineEnds(out.toString());
+    }
+
+    /** A text has only \n between its lines: \r\n, however written, is one line end, and so is \r. */
+    static String lineEnds(String text) {
+        return text.indexOf('\r') < 0 ? text : text.replace("\r\n", "\n").replace('\r', '\n');
     }
 
     static int hex(String text, int start, int digits) {
