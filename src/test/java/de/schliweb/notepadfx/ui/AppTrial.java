@@ -385,9 +385,22 @@ public class AppTrial extends Trial {
             });
             run(() -> {});
             draw();
-            assertEquals(firstNumberAt(sides.get(0)), firstNumberAt(sides.get(1)), 0.01);
+            // The lines stand at the same height. A line cut off at the top may be made on one side
+            // only, so it is left out: from where both have lines on.
+            List<Double> left = rowsAt(sides.get(0));
+            List<Double> right = rowsAt(sides.get(1));
+            double from = Math.max(left.getFirst(), right.getFirst());
+            List<Double> a = left.stream().filter(y -> y >= from).limit(10).toList();
+            List<Double> b = right.stream().filter(y -> y >= from).limit(10).toList();
+            assertEquals(value + ": " + left + " " + right, a, b);
         }
         picture("15-gemeinsam");
+    }
+
+    /** Where the line numbers of a side stand, from the top. */
+    private static List<Double> rowsAt(Node side) {
+        return get(() -> side.lookupAll(".line-number").stream()
+                .map(n -> n.localToScene(0, 0).getY()).sorted().toList());
     }
 
     /** Every message Java has for a faulty expression has a German one. */
