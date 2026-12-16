@@ -329,16 +329,28 @@ public class KeepingTrial extends Trial {
         open(b);
         int before = tabs();
         EditorTab second = get(() -> window.current());
-        Path same = a.getParent().resolve(".").resolve("a.txt"); // another way to the same file
-        answer(null);
-        assertFalse(get(() -> window.mayTake(second, same)));
+        String[] offered = new String[1];
+        // Another way to the same file counts too.
+        Path same = a.getParent().resolve(".").resolve("a.txt");
+        window.savesTo = chooser -> {
+            offered[0] = chooser.getInitialFileName();
+            return same.toFile();
+        };
+        answer(null); // no
+        menu("saveAs");
+        assertEquals("b.txt", offered[0]);
         assertEquals(before, tabs());
+        assertEquals("eins\n", Files.readString(a));
         answer("save.closeOther");
-        assertTrue(get(() -> window.mayTake(second, same)));
+        menu("saveAs");
+        assertEquals(1, asked.size());
         assertEquals(before - 1, tabs());
         assertTrue(get(() -> window.current() == second));
+        assertEquals("zwei\n", Files.readString(a));
+        assertEquals(a.toRealPath(), Disk.real(get(second::file)));
         // With unsaved changes there, closing it asks; cancelling that keeps both.
-        open(a);
+        Files.writeString(b, "drei\n");
+        open(b);
         type("neu ");
         asked.clear();
         window.answers = (words, buttons) -> {
@@ -350,9 +362,18 @@ public class KeepingTrial extends Trial {
             }
             return javafx.scene.control.ButtonType.CANCEL;
         };
-        assertFalse(get(() -> window.mayTake(second, a)));
+        tab(tabs() - 2);
+        assertTrue(get(() -> window.current() == second));
+        window.savesTo = chooser -> b.toFile();
+        menu("saveAs");
         assertEquals(2, asked.size());
         assertEquals(before, tabs());
-        assertTrue(text(), text().startsWith("neu "));
+        assertEquals("drei\n", Files.readString(b));
+        // Cancelling the system's dialog does nothing at all.
+        window.savesTo = chooser -> null;
+        asked.clear();
+        menu("saveAs");
+        assertTrue(asked.isEmpty());
+        assertEquals(before, tabs());
     }
 }

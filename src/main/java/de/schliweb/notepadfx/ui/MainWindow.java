@@ -804,6 +804,9 @@ final class MainWindow {
     /** For trial runs, which cannot click on a dialog. */
     java.util.function.BiFunction<String, ButtonType[], ButtonType> answers;
 
+    /** For trial runs: the file to save to, in place of the system's dialog, which they cannot use. */
+    java.util.function.Function<FileChooser, File> savesTo;
+
     private ButtonType showAlert(Alert.AlertType type, String words, ButtonType... buttons) {
         Alert alert = new Alert(type, words, buttons);
         alert.setHeaderText(null);
@@ -1544,7 +1547,7 @@ final class MainWindow {
             FileChooser chooser = new FileChooser();
             folderOf(tab, chooser);
             chooser.setInitialFileName(file == null ? document.name + ".txt" : document.title());
-            File chosen = chooser.showSaveDialog(stage);
+            File chosen = savesTo == null ? chooser.showSaveDialog(stage) : savesTo.apply(chooser);
             if (chosen == null) {
                 return;
             }
